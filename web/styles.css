@@ -365,6 +365,20 @@ button {
   overflow: auto;
   padding-right: .15rem;
 }
+.detail-source {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: .28rem .55rem;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.16);
+  border: 1px solid rgba(59, 130, 246, 0.28);
+  color: #dbeafe;
+  font-size: .76rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
 .detail-view h3 {
   font-size: 1.1rem;
   line-height: 1.35;

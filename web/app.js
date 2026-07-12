@@ -229,11 +229,13 @@ function renderDetail(item) {
     return;
   }
   const terms = queryTerms();
+  const articleText = item.content || '';
   els.detailView.innerHTML = `
+    <div class="detail-source">원문</div>
     <h3>${highlight(item.title, terms)}</h3>
     <div class="detail-meta">카테고리: ${escapeHtml(item.category || '기타')} · ${escapeHtml(item.cohort)} · ${highlight(item.author_name || '작성자 미상', terms)} · ${escapeHtml(item.published_at || item.fetched_at)}</div>
     <div class="post-tags">${(item.tags || []).map((tag) => `<span class="tag">${highlight(tag, terms)}</span>`).join('')}</div>
-    <pre>${highlight(item.content || item.summary || '', terms)}</pre>
+    <pre>${articleText ? highlight(articleText, terms) : '원문 내용이 없습니다.'}</pre>
     <p class="detail-meta">원문: <a href="${escapeHtml(item.source_url)}" target="_blank" rel="noreferrer">${escapeHtml(item.source_url)}</a></p>
   `;
 }
