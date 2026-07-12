@@ -11,12 +11,12 @@
     <div>
       <p class="eyebrow">gpters crawler dashboard</p>
       <h1>22기 사례글을 한 번에 보기</h1>
-      <p class="muted">크롤링 결과를 검색 · 필터 · 상세 조회 · 동기화할 수 있습니다.</p>
+      <p class="muted">카테고리별 분류 · 한줄 요약 · 클릭 상세 보기</p>
     </div>
     <div class="sync-panel">
       <label>
         Source URL
-        <input id="source-url" type="url" placeholder="https://.../gpters/22" />
+        <input id="source-url" type="url" placeholder="https://www.gpters.org/ai-study-post" />
       </label>
       <label>
         Cohort
@@ -57,24 +57,25 @@
       <label>
         페이지 크기
         <select id="page-size">
-          <option value="20">20</option>
-          <option value="50" selected>50</option>
-          <option value="100">100</option>
+          <option value="50">50</option>
+          <option value="100" selected>100</option>
+          <option value="200">200</option>
         </select>
       </label>
       <button id="refresh-button">새로고침</button>
       <button id="clear-filters-button" class="secondary">필터 초기화</button>
     </section>
 
-    <section class="content-grid">
-      <article>
-        <div class="section-head">
-          <h2>사례글 목록</h2>
-          <span id="count-label" class="pill"></span>
-        </div>
-        <div id="posts-list" class="posts-list"></div>
-      </article>
+    <section class="category-shell">
+      <div class="section-head">
+        <h2>카테고리</h2>
+        <span id="count-label" class="pill"></span>
+      </div>
+      <div id="category-pills" class="category-pills"></div>
+      <div id="posts-list" class="posts-list"></div>
+    </section>
 
+    <section class="content-grid">
       <aside class="detail-panel">
         <div class="section-head">
           <h2>상세</h2>

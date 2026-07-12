@@ -28,6 +28,7 @@ flowchart LR
 - `storage.py` owns schema creation, upsert, and sync history.
 - `service.py` orchestrates crawl, filtering, source discovery, and result accounting.
 - `app.py` exposes `/api/posts`, `/api/sync`, `/api/sync/runs`, and static assets.
+- `/api/posts` enriches posts with `category` and `one_line_summary` for the grouped list UI.
 - `__main__.py` provides the CLI entrypoint.
 
 ### `web/`

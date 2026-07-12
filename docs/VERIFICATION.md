@@ -14,6 +14,7 @@ python3 -m unittest discover -s tests -p 'test_*.py'
 2. Call `POST /api/sync` with `sourceUrl` and `maxPages=1`.
 3. Call `GET /api/posts?cohort=22기&query=...&tag=...` and confirm filtered records exist.
 4. Re-run the same sync and confirm the record is updated, not duplicated.
+5. Open the dashboard and confirm each category section shows a one-line summary and that clicking a card shows the full content.
 
 ## Actual tested source
 - `https://www.gpters.org/ai-study-post`

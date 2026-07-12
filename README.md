@@ -5,6 +5,7 @@ gpters 사이트의 22기 사례글을 수집해서 한 화면에서 검색/필�
 ## What this repo is
 - crawler: gpters 목록/상세 페이지를 읽어 SQLite에 저장
 - dashboard: 브라우저에서 목록, 상세, 최근 동기화 기록을 확인
+- list view: 22기 사례글을 카테고리별로 묶고 한줄 요약으로 보여줌
 - evals: fixture 기반 스모크 체크와 반복 가능한 검증
 - source tuning: `discover-source` 로 후보 URL을 빠르게 찾음
 

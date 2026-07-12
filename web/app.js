@@ -2,12 +2,14 @@ const state = {
   items: [],
   runs: [],
   selectedId: null,
+  selectedCategory: 'all',
   loading: false,
 };
 
 const els = {
   summaryGrid: document.getElementById('summary-grid'),
   postsList: document.getElementById('posts-list'),
+  categoryPills: document.getElementById('category-pills'),
   detailView: document.getElementById('detail-view'),
   runsList: document.getElementById('runs-list'),
   countLabel: document.getElementById('count-label'),
@@ -46,9 +48,7 @@ function highlight(text, terms) {
       const pattern = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'ig');
       return value.replace(pattern, (match) => `[[HIGHLIGHT]]${match}[[/HIGHLIGHT]]`);
     }, escapeHtml(source));
-  return escaped
-    .replaceAll('[[HIGHLIGHT]]', '<mark class="highlight">')
-    .replaceAll('[[/HIGHLIGHT]]', '</mark>');
+  return escaped.replaceAll('[[HIGHLIGHT]]', '<mark class="highlight">').replaceAll('[[/HIGHLIGHT]]', '</mark>');
 }
 
 async function api(path, options = {}) {
@@ -86,12 +86,28 @@ function buildQueryParams() {
   return params;
 }
 
+function groupedItems() {
+  const category = state.selectedCategory;
+  const items = category === 'all' ? state.items : state.items.filter((item) => item.category === category);
+  const groups = new Map();
+  for (const item of items) {
+    const key = item.category || '기타';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
+  }
+  return [...groups.entries()].sort((a, b) => {
+    const diff = b[1].length - a[1].length;
+    return diff !== 0 ? diff : a[0].localeCompare(b[0], 'ko');
+  });
+}
+
 function renderSummary() {
   const cohort = els.targetCohort.value.trim() || '22기';
+  const categoryCount = new Set(state.items.map((item) => item.category || '기타')).size;
   const cards = [
     ['총 글 수', state.items.length],
-    ['대상 기수', cohort],
-    ['현재 필터', queryTerms().length ? `${queryTerms().join(' · ')}` : '없음'],
+    ['카테고리 수', categoryCount],
+    ['선택 카테고리', state.selectedCategory === 'all' ? '전체' : state.selectedCategory],
     ['최근 동기화', state.runs[0] ? state.runs[0].finished_at : '-'],
   ];
   els.summaryGrid.innerHTML = cards.map(([label, value]) => `
@@ -100,30 +116,85 @@ function renderSummary() {
       <div class="label">${escapeHtml(label)}</div>
     </article>
   `).join('');
+  els.countLabel.textContent = `${cohort} · ${state.items.length}개`;
+}
+
+function renderCategoryPills() {
+  const categoryCounts = new Map();
+  for (const item of state.items) {
+    const category = item.category || '기타';
+    categoryCounts.set(category, (categoryCounts.get(category) || 0) + 1);
+  }
+  const categories = [...categoryCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'));
+  const pills = [
+    ['all', `전체 <span class="count">${state.items.length}</span>`],
+    ...categories.map(([category, count]) => [category, `${escapeHtml(category)} <span class="count">${count}</span>`]),
+  ];
+  els.categoryPills.innerHTML = pills.map(([value, label]) => `
+    <button class="category-pill ${state.selectedCategory === value ? 'active' : ''}" data-category="${escapeHtml(value)}" type="button">${label}</button>
+  `).join('');
+  els.categoryPills.querySelectorAll('[data-category]').forEach((button) => {
+    button.addEventListener('click', () => {
+      state.selectedCategory = button.dataset.category;
+      state.selectedId = null;
+      renderAll();
+    });
+  });
+}
+
+function ensureSelection(items) {
+  if (!items.length) {
+    state.selectedId = null;
+    renderDetail(null);
+    return;
+  }
+  if (!state.selectedId || !items.some((item) => item.id === state.selectedId)) {
+    state.selectedId = items[0].id;
+  }
+  renderDetail(items.find((item) => item.id === state.selectedId));
 }
 
 function renderList() {
-  const items = state.items;
-  els.countLabel.textContent = `${items.length}개`;
   const terms = queryTerms();
-  if (!items.length) {
+  const groups = groupedItems();
+  if (!groups.length) {
     els.postsList.innerHTML = '<article class="status-box">조회된 사례글이 없습니다.</article>';
     return;
   }
-  els.postsList.innerHTML = items.map((item) => `
-    <article data-id="${item.id}" class="post-card">
-      <div class="post-title"><strong>${highlight(item.title, terms)}</strong></div>
-      <div class="post-meta">${escapeHtml(item.cohort)} · ${highlight(item.author_name || '작성자 미상', terms)} · ${escapeHtml(item.published_at || item.fetched_at)}</div>
-      <div class="post-snippet">${highlight(item.summary || item.content?.slice(0, 140) || '', terms)}</div>
-      <div class="post-tags">${(item.tags || []).map((tag) => `<span class="tag">${highlight(tag, terms)}</span>`).join('')}</div>
-    </article>
+
+  els.postsList.innerHTML = groups.map(([category, items]) => `
+    <section class="category-section">
+      <div class="category-header">
+        <div class="category-title">${escapeHtml(category)}</div>
+        <div class="category-count">${items.length}개</div>
+      </div>
+      <div class="category-items">
+        ${items.map((item) => `
+          <article class="post-card ${state.selectedId === item.id ? 'selected' : ''}" data-id="${item.id}">
+            <div class="post-top">
+              <div class="post-title">${highlight(item.title, terms)}</div>
+              <div class="post-meta">${escapeHtml(item.published_at || item.fetched_at)}</div>
+            </div>
+            <div class="post-meta">${highlight(item.author_name || '작성자 미상', terms)} · ${escapeHtml(item.cohort)}</div>
+            <div class="post-summary">${highlight(item.one_line_summary || item.summary || item.content?.slice(0, 140) || '', terms)}</div>
+            <div class="post-tags">${(item.tags || []).map((tag) => `<span class="tag">${highlight(tag, terms)}</span>`).join('')}</div>
+          </article>
+        `).join('')}
+      </div>
+    </section>
   `).join('');
+
   els.postsList.querySelectorAll('[data-id]').forEach((card) => {
-    card.addEventListener('click', () => selectItem(Number(card.dataset.id)));
+    card.addEventListener('click', () => {
+      state.selectedId = Number(card.dataset.id);
+      renderList();
+      const found = state.items.find((item) => item.id === state.selectedId);
+      renderDetail(found);
+    });
   });
-  if (items.length && !state.selectedId) {
-    selectItem(items[0].id);
-  }
+
+  const flatItems = groups.flatMap(([, items]) => items);
+  ensureSelection(flatItems);
 }
 
 function renderDetail(item) {
@@ -134,8 +205,9 @@ function renderDetail(item) {
   const terms = queryTerms();
   els.detailView.innerHTML = `
     <h3>${highlight(item.title, terms)}</h3>
-    <div class="detail-meta">${escapeHtml(item.cohort)} · ${highlight(item.author_name || '작성자 미상', terms)} · ${escapeHtml(item.published_at || item.fetched_at)}</div>
+    <div class="detail-meta">카테고리: ${escapeHtml(item.category || '기타')} · ${escapeHtml(item.cohort)} · ${highlight(item.author_name || '작성자 미상', terms)} · ${escapeHtml(item.published_at || item.fetched_at)}</div>
     <div class="post-tags">${(item.tags || []).map((tag) => `<span class="tag">${highlight(tag, terms)}</span>`).join('')}</div>
+    <p class="post-summary">${highlight(item.one_line_summary || item.summary || '', terms)}</p>
     <pre>${highlight(item.content || item.summary || '', terms)}</pre>
     <p class="detail-meta">원문: <a href="${escapeHtml(item.source_url)}" target="_blank" rel="noreferrer">${escapeHtml(item.source_url)}</a></p>
   `;
@@ -156,25 +228,22 @@ function renderRuns() {
   `).join('');
 }
 
-function selectItem(id) {
-  state.selectedId = id;
-  renderDetail(state.items.find((item) => item.id === id));
+function renderAll() {
+  renderSummary();
+  renderCategoryPills();
+  renderList();
+  renderRuns();
 }
 
 async function loadPosts() {
   const params = buildQueryParams();
   const data = await api(`/api/posts?${params.toString()}`);
   state.items = data.items || [];
-  state.selectedId = null;
-  renderSummary();
-  renderList();
 }
 
 async function loadRuns() {
   const data = await api('/api/sync/runs');
   state.runs = data.items || [];
-  renderSummary();
-  renderRuns();
 }
 
 async function refreshAll() {
@@ -182,6 +251,7 @@ async function refreshAll() {
   els.syncStatus.textContent = '불러오는 중...';
   try {
     await Promise.all([loadPosts(), loadRuns()]);
+    renderAll();
     els.syncStatus.textContent = '대기 중';
   } finally {
     state.loading = false;
@@ -215,7 +285,7 @@ async function syncNow() {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    els.syncStatus.textContent = `완료: saved ${result.savedCount}, skipped ${result.skippedCount}, failed ${result.failedCount}`;
+    els.syncStatus.textContent = `완료: saved ${result.savedCount}, updated ${result.updatedCount}, failed ${result.failedCount}`;
     await refreshAll();
   } catch (error) {
     els.syncStatus.textContent = `실패: ${error.message}`;
@@ -230,7 +300,8 @@ function clearFilters() {
   els.fromDate.value = '';
   els.toDate.value = '';
   els.sortOrder.value = 'recent';
-  els.pageSize.value = '50';
+  els.pageSize.value = '100';
+  state.selectedCategory = 'all';
   scheduleRefresh();
 }
 

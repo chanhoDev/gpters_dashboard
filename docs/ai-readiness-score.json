@@ -7,7 +7,7 @@
     "rubric_version": "v2-100pt",
     "modules_total": 4,
     "context_files_total": 11,
-    "large_files_300plus": 0
+    "large_files_300plus": 1
   },
   "total": 79,
   "grade": "AI-Ready",
@@ -32,7 +32,7 @@
       "max": 20,
       "evidence": {
         "context_files": 11,
-        "max_lines": 66,
+        "max_lines": 67,
         "min_lines": 8
       },
       "sub_scores": {
@@ -155,7 +155,7 @@
       {
         "path": "/opt/data/hermes-workspaces/gpters-case-dashboard/src",
         "rel": "src",
-        "code_files": 10,
+        "code_files": 11,
         "has_context": true,
         "context_file": "/opt/data/hermes-workspaces/gpters-case-dashboard/src/CLAUDE.md",
         "context_kind": "CLAUDE.md"
@@ -163,7 +163,7 @@
       {
         "path": "/opt/data/hermes-workspaces/gpters-case-dashboard/tests",
         "rel": "tests",
-        "code_files": 3,
+        "code_files": 4,
         "has_context": true,
         "context_file": "/opt/data/hermes-workspaces/gpters-case-dashboard/tests/CLAUDE.md",
         "context_kind": "CLAUDE.md"
@@ -177,6 +177,11 @@
         "context_kind": "CLAUDE.md"
       }
     ],
-    "large_files": []
+    "large_files": [
+      {
+        "path": "web/app.js",
+        "lines": 318
+      }
+    ]
   }
 }

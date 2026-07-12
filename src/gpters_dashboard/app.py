@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from .fetcher import HttpFetcher
+from .presentation import serialize_case_post
 from .service import SyncManager
 from .storage import CaseRepository
 
@@ -101,8 +101,9 @@ class DashboardHTTPRequestHandler(BaseHTTPRequestHandler):
                 limit=int(query.get('limit', ['100'])[0]),
                 offset=int(query.get('offset', ['0'])[0]),
             )
+            cohort = query.get('cohort', [None])[0] or '22기'
             self._send_json({
-                'items': [asdict(item) for item in items],
+                'items': [serialize_case_post(item, cohort=cohort) for item in items],
                 'count': len(items),
                 'total': self.context.repository.count_cases(query.get('cohort', [None])[0]),
             })
@@ -117,7 +118,7 @@ class DashboardHTTPRequestHandler(BaseHTTPRequestHandler):
             if not case:
                 self._send_json({'error': 'not found'}, status=404)
                 return
-            self._send_json(asdict(case))
+            self._send_json(serialize_case_post(case, cohort=case.cohort))
             return
         if path == '/api/sync/runs':
             self._send_json({'items': [asdict(run) for run in self.context.repository.list_sync_runs()]})
