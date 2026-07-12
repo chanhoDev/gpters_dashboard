@@ -24,6 +24,7 @@ flowchart LR
 ## Module responsibilities
 ### `src/gpters_dashboard/`
 - `parser.py` extracts list/detail content and computes content hashes.
+- `bettermode.py` handles the live gpters GraphQL crawl for `https://www.gpters.org/ai-study-post`.
 - `storage.py` owns schema creation, upsert, and sync history.
 - `service.py` orchestrates crawl, filtering, source discovery, and result accounting.
 - `app.py` exposes `/api/posts`, `/api/sync`, `/api/sync/runs`, and static assets.

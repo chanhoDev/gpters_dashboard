@@ -3,13 +3,13 @@
     "repo": "gpters-case-dashboard",
     "path": "/opt/data/hermes-workspaces/gpters-case-dashboard",
     "scored_at": "2026-07-12",
-    "git_branch": "HEAD",
+    "git_branch": "main",
     "rubric_version": "v2-100pt",
     "modules_total": 4,
     "context_files_total": 11,
     "large_files_300plus": 0
   },
-  "total": 78,
+  "total": 79,
   "grade": "AI-Ready",
   "grade_color": "green",
   "categories": {
@@ -28,22 +28,21 @@
     },
     "B": {
       "name": "Context Document Quality",
-      "score": 12,
+      "score": 13,
       "max": 20,
       "evidence": {
         "context_files": 11,
-        "max_lines": 57,
+        "max_lines": 66,
         "min_lines": 8
       },
       "sub_scores": {
         "B1_Conciseness": 3,
         "B2_QuickCommands": 3,
         "B3_KeyFiles": 3,
-        "B4_NonObvious": 2,
+        "B4_NonObvious": 3,
         "B5_CrossRefs": 1
       },
       "findings": [
-        "Why/Note/Gotcha 같은 hidden rule 마커 부족",
         "관련 module / context 간 cross-link 부족"
       ]
     },
@@ -138,8 +137,8 @@
     }
   },
   "insights": [
-    "총점 78/100 · 등급 AI-Ready",
-    "가장 낮은 카테고리: B Context Document Quality 12/20",
+    "총점 79/100 · 등급 AI-Ready",
+    "가장 낮은 카테고리: B Context Document Quality 13/20",
     "가장 낮은 카테고리: C Tribal Knowledge Externalization 14/20"
   ],
   "actions": [],
@@ -156,7 +155,7 @@
       {
         "path": "/opt/data/hermes-workspaces/gpters-case-dashboard/src",
         "rel": "src",
-        "code_files": 9,
+        "code_files": 10,
         "has_context": true,
         "context_file": "/opt/data/hermes-workspaces/gpters-case-dashboard/src/CLAUDE.md",
         "context_kind": "CLAUDE.md"

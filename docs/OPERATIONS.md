@@ -7,20 +7,18 @@ uv pip install -e . --python .venv/bin/python
 ./.venv/bin/python -m gpters_dashboard init-db --db data/gpters.sqlite3
 ```
 
-## Discover the actual source URL
-If you only know the site root, let the project probe likely gpters list routes:
+## Confirmed source URL
+The tested 22기 사례글 source is:
 
-```bash
-./.venv/bin/python -m gpters_dashboard discover-source \
-  --base-url https://example.com \
-  --cohort 22기
+```text
+https://www.gpters.org/ai-study-post
 ```
 
 ## Crawl workflow
 ```bash
 ./.venv/bin/python -m gpters_dashboard sync \
   --db data/gpters.sqlite3 \
-  --source-url https://example.com/gpters/22 \
+  --source-url https://www.gpters.org/ai-study-post \
   --cohort 22기
 ```
 

@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urljoin, urlparse
 
+from .bettermode import crawl_ai_study_22_posts
 from .fetcher import Fetcher, HttpFetcher
 from .models import CasePost, SyncResult, SyncRun
 from .parser import extract_posts_from_list_page, parse_detail_page
@@ -158,6 +159,9 @@ class SyncManager:
     timeout: int = 20
 
     def run(self, source_url: str, target_cohort: str = "22기", max_pages: int = 5) -> SyncResult:
+        if "gpters.org/ai-study-post" in source_url:
+            html = HttpFetcher(user_agent=self.user_agent, timeout=self.timeout).fetch(source_url)
+            return crawl_ai_study_22_posts(source_url, html, self.repository, target_cohort=target_cohort)
         service = CrawlService(
             repository=self.repository,
             fetcher=HttpFetcher(user_agent=self.user_agent, timeout=self.timeout),

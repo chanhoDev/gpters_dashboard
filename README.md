@@ -32,9 +32,9 @@ python3 -m unittest discover -s tests -p 'test_*.py'
    uv venv .venv
    uv pip install -e . --python .venv/bin/python
    ```
-2. Discover the actual source URL if needed:
-   ```bash
-   ./.venv/bin/python -m gpters_dashboard discover-source --base-url https://example.com --cohort 22기
+2. The confirmed gpters source for this project is:
+   ```text
+   https://www.gpters.org/ai-study-post
    ```
 3. Initialize the database:
    ```bash

@@ -1,0 +1,241 @@
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from hashlib import sha256
+from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+from .models import CasePost, SyncResult, SyncRun
+from .storage import CaseRepository
+
+GRAPHQL_URL = "https://api.bettermode.com/graphql"
+AI_STUDY_22_TAG_IDS = [
+    "U75xEqBZCVvo5hTI9VK0G",
+    "yPqj5KsdkqRsyD6gxInTe",
+    "nkznmf8ndoD4nxCfQOlRb",
+    "roEiPEpBzcdS91TebInji",
+    "7RRt19S3MOAtHezCQI7p2",
+    "qMWMijElGeKED6QC3hNeV",
+    "i4dqmLjM5MLlb0KQMPzHl",
+    "RjUY8Zp8FqQe00SzPljZl",
+    "BhY4KPnJbhhvwgassRJPB",
+    "6eKIzI4GdZf7xSOMOHWJ8",
+    "GTtwW6i3IUjtdfrzjPQeu",
+    "8CUYbVC4YrB03SzKgVWd8",
+    "ttCoSrWre7JKpCp8Bdm4y",
+    "6AbHnAsV1FexkruGalsQh",
+    "YXmFSJeAfLhyq82kY8Jtq",
+    "td9Qa8LmzQDubtwNbIdqM",
+    "SjlwyuhjvAgj7eAe64VtU",
+    "C3HA8A4c35fIOTUTpaEpc",
+    "eBJ40T3BdHDzRelJWF7Wm",
+    "kE7O6NsAQ1VzSH2wP5bmu",
+    "b2d1EOoIlIFpGOFX6mluP",
+]
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).astimezone().isoformat()
+
+
+def _content_hash(*parts: str) -> str:
+    hasher = sha256()
+    for part in parts:
+        hasher.update(part.encode("utf-8"))
+        hasher.update(b"\0")
+    return hasher.hexdigest()
+
+
+def extract_access_token(html: str) -> str:
+    match = re.search(r'"accessToken":"([^"]+)"', html)
+    if not match:
+        raise ValueError("could not find access token in gpters page html")
+    return match.group(1)
+
+
+def extract_ai_study_22_tag_ids(html: str) -> list[str]:
+    anchor = html.find("AI스터디 22기")
+    if anchor != -1:
+        window = html[anchor: anchor + 8000]
+        match = re.search(r'tagIds\\":\\\[(.*?)\\\]', window)
+        if match:
+            ids = re.findall(r'\\"([A-Za-z0-9_-]+)\\"', match.group(1))
+            if ids:
+                return ids
+    return list(AI_STUDY_22_TAG_IDS)
+
+
+def _graphql_request(access_token: str, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+    request = Request(
+        GRAPHQL_URL,
+        data=json.dumps({"query": query, "variables": variables}).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "Mozilla/5.0",
+            "Authorization": f"Bearer {access_token}",
+        },
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=30) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except (HTTPError, URLError) as exc:  # pragma: no cover - network specific
+        raise RuntimeError(f"bettermode graphql request failed: {exc}") from exc
+    if payload.get("errors"):
+        message = payload["errors"][0].get("message", "unknown graphql error")
+        raise RuntimeError(f"bettermode graphql error: {message}")
+    return payload["data"]
+
+
+SEARCH_POSTS_QUERY = """
+query Search($query:String!, $limit:Int!, $filters:FiltersInput, $searchConfig:SearchConfigInput, $after:String){
+  searchPosts(query:$query, limit:$limit, filters:$filters, searchConfig:$searchConfig, after:$after){
+    pageInfo{hasNextPage endCursor}
+    nodes{
+      id
+      title
+      slug
+      url
+      relativeUrl
+      publishedAt
+      updatedAt
+      tagIds
+      textContent
+      createdBy{member{name username relativeUrl}}
+      tags{title slug id}
+    }
+  }
+}
+""".strip()
+
+
+def crawl_ai_study_22_posts(source_url: str, html: str, repository: CaseRepository, target_cohort: str = "22기") -> SyncResult:
+    access_token = extract_access_token(html)
+    tag_ids = extract_ai_study_22_tag_ids(html)
+    after: str | None = None
+    discovered_count = 0
+    saved_count = 0
+    updated_count = 0
+    skipped_count = 0
+    failed_count = 0
+    details: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    started_at = _now_iso()
+    status = "success"
+    message: str | None = None
+
+    filters = {
+        "operator": "And",
+        "groupFilters": [
+            {
+                "operator": "Or",
+                "matchFilters": [
+                    {"key": "tagIds", "any": [json.dumps(tag_id) for tag_id in tag_ids]},
+                ],
+            }
+        ],
+    }
+    search_config = {
+        "fullTextEnabled": True,
+        "fusionKind": "rrf",
+        "fusionScoreThreshold": 0.0,
+        "vectorEmbedEnabled": False,
+        "vectorEmbedScoreThreshold": 0.0,
+        "vectorTextEnabled": False,
+        "vectorTextScoreThreshold": 0.0,
+    }
+
+    try:
+        while True:
+            data = _graphql_request(
+                access_token,
+                SEARCH_POSTS_QUERY,
+                {
+                    "query": "AI스터디",
+                    "limit": 50,
+                    "filters": filters,
+                    "searchConfig": search_config,
+                    "after": after,
+                },
+            )
+            result = data["searchPosts"]
+            nodes = result.get("nodes") or []
+            discovered_count += len(nodes)
+            for node in nodes:
+                url = node.get("url") or node.get("relativeUrl")
+                if not url or url in seen:
+                    continue
+                seen.add(url)
+                title = node.get("title") or ""
+                published_at = node.get("publishedAt")
+                text_content = node.get("textContent") or ""
+                author = None
+                created_by = node.get("createdBy") or {}
+                member = created_by.get("member") or {}
+                author = member.get("name") or member.get("username")
+                tags = [tag.get("title") for tag in (node.get("tags") or []) if tag.get("title")]
+                post = CasePost(
+                    source_url=url,
+                    source_id=node.get("id"),
+                    cohort=target_cohort,
+                    title=title,
+                    author_name=author,
+                    published_at=published_at,
+                    summary=text_content[:240] if text_content else None,
+                    content=text_content,
+                    tags=tags or [target_cohort],
+                    thumbnail_url=None,
+                    fetched_at=_now_iso(),
+                    content_hash=_content_hash(url, title, published_at or "", text_content),
+                    status="active",
+                    raw_metadata={
+                        "slug": node.get("slug"),
+                        "relativeUrl": node.get("relativeUrl"),
+                        "tagIds": node.get("tagIds") or [],
+                    },
+                )
+                created = repository.upsert(post)
+                if created:
+                    saved_count += 1
+                else:
+                    updated_count += 1
+                details.append({"url": url, "title": title, "saved": created})
+            page_info = result.get("pageInfo") or {}
+            if not page_info.get("hasNextPage"):
+                break
+            after = page_info.get("endCursor")
+            if not after:
+                break
+        message = f"discovered={discovered_count}, saved={saved_count}, updated={updated_count}, skipped={skipped_count}, failed={failed_count}"
+    except Exception as exc:
+        status = "failed"
+        failed_count += 1
+        message = str(exc)
+
+    run = repository.record_sync_run(
+        SyncRun(
+            source_url=source_url,
+            target_cohort=target_cohort,
+            started_at=started_at,
+            finished_at=_now_iso(),
+            discovered_count=discovered_count,
+            saved_count=saved_count,
+            skipped_count=skipped_count,
+            failed_count=failed_count,
+            status=status,
+            message=message,
+        )
+    )
+    return SyncResult(
+        discovered_count=discovered_count,
+        saved_count=saved_count,
+        skipped_count=skipped_count,
+        failed_count=failed_count,
+        updated_count=updated_count,
+        run=run,
+        details=details,
+    )

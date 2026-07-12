@@ -15,6 +15,10 @@ python3 -m unittest discover -s tests -p 'test_*.py'
 3. Call `GET /api/posts?cohort=22기&query=...&tag=...` and confirm filtered records exist.
 4. Re-run the same sync and confirm the record is updated, not duplicated.
 
+## Actual tested source
+- `https://www.gpters.org/ai-study-post`
+- Verified sync result: 100 discovered, 100 saved on a clean database.
+
 ## Expected output
 - Parser unit tests pass.
 - Storage unit tests pass.
