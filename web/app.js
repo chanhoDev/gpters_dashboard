@@ -196,7 +196,6 @@ function renderList() {
               <div class="post-meta">${escapeHtml(item.published_at || item.fetched_at)}</div>
             </div>
             <div class="post-meta">${highlight(item.author_name || '작성자 미상', terms)} · ${escapeHtml(item.cohort)}</div>
-            <div class="post-summary">${highlight(item.one_line_summary || item.summary || item.content?.slice(0, 140) || '', terms)}</div>
             <div class="post-tags">${(item.tags || []).map((tag) => `<span class="tag">${highlight(tag, terms)}</span>`).join('')}</div>
           </article>
         `).join('')}
@@ -234,7 +233,6 @@ function renderDetail(item) {
     <h3>${highlight(item.title, terms)}</h3>
     <div class="detail-meta">카테고리: ${escapeHtml(item.category || '기타')} · ${escapeHtml(item.cohort)} · ${highlight(item.author_name || '작성자 미상', terms)} · ${escapeHtml(item.published_at || item.fetched_at)}</div>
     <div class="post-tags">${(item.tags || []).map((tag) => `<span class="tag">${highlight(tag, terms)}</span>`).join('')}</div>
-    <p class="post-summary">${highlight(item.one_line_summary || item.summary || '', terms)}</p>
     <pre>${highlight(item.content || item.summary || '', terms)}</pre>
     <p class="detail-meta">원문: <a href="${escapeHtml(item.source_url)}" target="_blank" rel="noreferrer">${escapeHtml(item.source_url)}</a></p>
   `;

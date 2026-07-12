@@ -154,6 +154,39 @@ h2 { font-size: 1.05rem; margin: 0; }
   grid-template-columns: 1fr 1fr;
   gap: .75rem;
 }
+.sync-panel {
+  display: grid;
+  gap: .45rem;
+  min-width: 230px;
+  align-content: start;
+}
+.sync-panel label, .panel label {
+  display: grid;
+  gap: .3rem;
+  color: var(--muted);
+  font-size: .82rem;
+}
+input, select {
+  padding: .7rem .8rem;
+}
+button {
+  padding: .8rem .9rem;
+  font-weight: 650;
+  background: linear-gradient(135deg, rgba(139,92,246,.95), rgba(109,124,255,.95));
+  border: none;
+}
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.25rem;
+  padding: 1.15rem 1.25rem .95rem;
+  border-bottom: 1px solid var(--line-soft);
+  background: rgba(10, 11, 15, 0.8);
+  backdrop-filter: blur(18px);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
 .sidebar-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -188,24 +221,24 @@ h2 { font-size: 1.05rem; margin: 0; }
 }
 .summary-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .65rem;
 }
 .summary-card {
-  padding: 1rem;
+  padding: .75rem .85rem;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 18px;
-  box-shadow: var(--shadow);
+  border-radius: 16px;
+  box-shadow: none;
 }
 .summary-card .value {
-  font-size: 1.35rem;
+  font-size: 1rem;
   font-weight: 800;
-  margin-bottom: .25rem;
+  margin-bottom: .15rem;
 }
 .summary-card .label {
   color: var(--muted);
-  font-size: .88rem;
+  font-size: .8rem;
 }
 .feed-head {
   display: flex;
@@ -213,16 +246,17 @@ h2 { font-size: 1.05rem; margin: 0; }
   align-items: end;
   gap: 1rem;
   padding: 0 .1rem;
+  margin-top: .1rem;
 }
 .pill {
   display: inline-flex;
   align-items: center;
-  padding: .42rem .8rem;
+  padding: .3rem .65rem;
   border-radius: 999px;
   background: rgba(139, 92, 246, 0.15);
   color: #d8c8ff;
   border: 1px solid rgba(139, 92, 246, 0.25);
-  font-size: .84rem;
+  font-size: .8rem;
   font-weight: 650;
 }
 .posts-list {
