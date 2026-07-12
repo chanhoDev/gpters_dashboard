@@ -2,6 +2,7 @@ const state = {
   items: [],
   runs: [],
   selectedId: null,
+  loading: false,
 };
 
 const els = {
@@ -11,14 +12,20 @@ const els = {
   runsList: document.getElementById('runs-list'),
   countLabel: document.getElementById('count-label'),
   searchBox: document.getElementById('search-box'),
+  tagFilter: document.getElementById('tag-filter'),
+  fromDate: document.getElementById('from-date'),
+  toDate: document.getElementById('to-date'),
   sortOrder: document.getElementById('sort-order'),
   pageSize: document.getElementById('page-size'),
   syncButton: document.getElementById('sync-button'),
   refreshButton: document.getElementById('refresh-button'),
+  clearFiltersButton: document.getElementById('clear-filters-button'),
   syncStatus: document.getElementById('sync-status'),
   sourceUrl: document.getElementById('source-url'),
   targetCohort: document.getElementById('target-cohort'),
 };
+
+let debounceTimer = null;
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -27,6 +34,21 @@ function escapeHtml(value) {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;');
+}
+
+function highlight(text, terms) {
+  const source = String(text ?? '');
+  if (!terms.length) return escapeHtml(source);
+  const escaped = terms
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length)
+    .reduce((value, term) => {
+      const pattern = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'ig');
+      return value.replace(pattern, (match) => `[[HIGHLIGHT]]${match}[[/HIGHLIGHT]]`);
+    }, escapeHtml(source));
+  return escaped
+    .replaceAll('[[HIGHLIGHT]]', '<mark class="highlight">')
+    .replaceAll('[[/HIGHLIGHT]]', '</mark>');
 }
 
 async function api(path, options = {}) {
@@ -41,13 +63,35 @@ async function api(path, options = {}) {
   return res.json();
 }
 
+function queryTerms() {
+  return [els.searchBox.value.trim(), els.tagFilter.value.trim()].filter(Boolean);
+}
+
+function buildQueryParams() {
+  const params = new URLSearchParams();
+  const query = els.searchBox.value.trim();
+  const cohort = els.targetCohort.value.trim();
+  const tag = els.tagFilter.value.trim();
+  const from = els.fromDate.value;
+  const to = els.toDate.value;
+  const sort = els.sortOrder.value;
+  const limit = els.pageSize.value;
+  if (query) params.set('query', query);
+  if (cohort) params.set('cohort', cohort);
+  if (tag) params.set('tag', tag);
+  if (from) params.set('from', from);
+  if (to) params.set('to', to);
+  if (sort) params.set('sort', sort);
+  if (limit) params.set('limit', limit);
+  return params;
+}
+
 function renderSummary() {
   const cohort = els.targetCohort.value.trim() || '22기';
-  const cohortItems = state.items.filter((item) => item.cohort === cohort);
   const cards = [
     ['총 글 수', state.items.length],
     ['대상 기수', cohort],
-    ['필터 결과', cohortItems.length],
+    ['현재 필터', queryTerms().length ? `${queryTerms().join(' · ')}` : '없음'],
     ['최근 동기화', state.runs[0] ? state.runs[0].finished_at : '-'],
   ];
   els.summaryGrid.innerHTML = cards.map(([label, value]) => `
@@ -58,32 +102,20 @@ function renderSummary() {
   `).join('');
 }
 
-function currentFilteredItems() {
-  const query = els.searchBox.value.trim().toLowerCase();
-  const cohort = els.targetCohort.value.trim();
-  let items = state.items.filter((item) => !cohort || item.cohort === cohort);
-  if (query) {
-    items = items.filter((item) => `${item.title} ${item.author_name || ''} ${item.summary || ''} ${item.content || ''} ${(item.tags || []).join(' ')}`.toLowerCase().includes(query));
-  }
-  if (els.sortOrder.value === 'oldest') {
-    items = [...items].reverse();
-  }
-  return items;
-}
-
 function renderList() {
-  const items = currentFilteredItems();
+  const items = state.items;
   els.countLabel.textContent = `${items.length}개`;
+  const terms = queryTerms();
   if (!items.length) {
     els.postsList.innerHTML = '<article class="status-box">조회된 사례글이 없습니다.</article>';
     return;
   }
   els.postsList.innerHTML = items.map((item) => `
     <article data-id="${item.id}" class="post-card">
-      <div class="post-title"><strong>${escapeHtml(item.title)}</strong></div>
-      <div class="post-meta">${escapeHtml(item.cohort)} · ${escapeHtml(item.author_name || '작성자 미상')} · ${escapeHtml(item.published_at || item.fetched_at)}</div>
-      <div class="post-snippet">${escapeHtml(item.summary || item.content?.slice(0, 140) || '')}</div>
-      <div class="post-tags">${(item.tags || []).map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join('')}</div>
+      <div class="post-title"><strong>${highlight(item.title, terms)}</strong></div>
+      <div class="post-meta">${escapeHtml(item.cohort)} · ${highlight(item.author_name || '작성자 미상', terms)} · ${escapeHtml(item.published_at || item.fetched_at)}</div>
+      <div class="post-snippet">${highlight(item.summary || item.content?.slice(0, 140) || '', terms)}</div>
+      <div class="post-tags">${(item.tags || []).map((tag) => `<span class="tag">${highlight(tag, terms)}</span>`).join('')}</div>
     </article>
   `).join('');
   els.postsList.querySelectorAll('[data-id]').forEach((card) => {
@@ -99,11 +131,12 @@ function renderDetail(item) {
     els.detailView.innerHTML = '<p class="muted">목록에서 글을 선택하세요.</p>';
     return;
   }
+  const terms = queryTerms();
   els.detailView.innerHTML = `
-    <h3>${escapeHtml(item.title)}</h3>
-    <div class="detail-meta">${escapeHtml(item.cohort)} · ${escapeHtml(item.author_name || '작성자 미상')} · ${escapeHtml(item.published_at || item.fetched_at)}</div>
-    <div class="post-tags">${(item.tags || []).map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join('')}</div>
-    <pre>${escapeHtml(item.content || item.summary || '')}</pre>
+    <h3>${highlight(item.title, terms)}</h3>
+    <div class="detail-meta">${escapeHtml(item.cohort)} · ${highlight(item.author_name || '작성자 미상', terms)} · ${escapeHtml(item.published_at || item.fetched_at)}</div>
+    <div class="post-tags">${(item.tags || []).map((tag) => `<span class="tag">${highlight(tag, terms)}</span>`).join('')}</div>
+    <pre>${highlight(item.content || item.summary || '', terms)}</pre>
     <p class="detail-meta">원문: <a href="${escapeHtml(item.source_url)}" target="_blank" rel="noreferrer">${escapeHtml(item.source_url)}</a></p>
   `;
 }
@@ -129,13 +162,7 @@ function selectItem(id) {
 }
 
 async function loadPosts() {
-  const params = new URLSearchParams();
-  const query = els.searchBox.value.trim();
-  const cohort = els.targetCohort.value.trim();
-  const limit = els.pageSize.value;
-  if (query) params.set('query', query);
-  if (cohort) params.set('cohort', cohort);
-  if (limit) params.set('limit', limit);
+  const params = buildQueryParams();
   const data = await api(`/api/posts?${params.toString()}`);
   state.items = data.items || [];
   state.selectedId = null;
@@ -151,7 +178,23 @@ async function loadRuns() {
 }
 
 async function refreshAll() {
-  await Promise.all([loadPosts(), loadRuns()]);
+  state.loading = true;
+  els.syncStatus.textContent = '불러오는 중...';
+  try {
+    await Promise.all([loadPosts(), loadRuns()]);
+    els.syncStatus.textContent = '대기 중';
+  } finally {
+    state.loading = false;
+  }
+}
+
+function scheduleRefresh() {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(() => {
+    refreshAll().catch((error) => {
+      els.syncStatus.textContent = error.message;
+    });
+  }, 180);
 }
 
 async function syncNow() {
@@ -181,11 +224,22 @@ async function syncNow() {
   }
 }
 
-els.searchBox.addEventListener('input', renderList);
-els.sortOrder.addEventListener('change', renderList);
-els.pageSize.addEventListener('change', loadPosts);
-els.targetCohort.addEventListener('change', loadPosts);
-els.refreshButton.addEventListener('click', refreshAll);
+function clearFilters() {
+  els.searchBox.value = '';
+  els.tagFilter.value = '';
+  els.fromDate.value = '';
+  els.toDate.value = '';
+  els.sortOrder.value = 'recent';
+  els.pageSize.value = '50';
+  scheduleRefresh();
+}
+
+[els.searchBox, els.tagFilter, els.fromDate, els.toDate, els.sortOrder, els.pageSize, els.targetCohort].forEach((el) => {
+  el.addEventListener('input', scheduleRefresh);
+  el.addEventListener('change', scheduleRefresh);
+});
+els.refreshButton.addEventListener('click', () => refreshAll().catch((error) => { els.syncStatus.textContent = error.message; }));
+els.clearFiltersButton.addEventListener('click', clearFilters);
 els.syncButton.addEventListener('click', syncNow);
 
 refreshAll().catch((error) => {

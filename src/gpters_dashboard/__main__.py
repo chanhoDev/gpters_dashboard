@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .app import AppContext, DashboardServer
 from .fetcher import HttpFetcher
-from .service import SyncManager
+from .service import SyncManager, discover_source_url
 from .storage import CaseRepository
 
 
@@ -24,6 +24,12 @@ def build_parser() -> argparse.ArgumentParser:
     sync.add_argument('--max-pages', type=int, default=5)
     sync.add_argument('--timeout', type=int, default=20)
     sync.add_argument('--user-agent', default='gpters-case-dashboard/0.1')
+
+    discover = sub.add_parser('discover-source', help='Probe likely gpters list URLs')
+    discover.add_argument('--base-url', required=True)
+    discover.add_argument('--cohort', default='22기')
+    discover.add_argument('--timeout', type=int, default=20)
+    discover.add_argument('--user-agent', default='gpters-case-dashboard/0.1')
 
     serve = sub.add_parser('serve', help='Run the dashboard server')
     serve.add_argument('--db', default='data/gpters.sqlite3')
@@ -58,6 +64,16 @@ def cmd_sync(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_discover_source(args: argparse.Namespace) -> int:
+    discovered = discover_source_url(
+        args.base_url,
+        fetcher=HttpFetcher(user_agent=args.user_agent, timeout=args.timeout),
+        target_cohort=args.cohort,
+    )
+    print(json.dumps({'base_url': args.base_url, 'discovered_source_url': discovered, 'cohort': args.cohort}, ensure_ascii=False, indent=2))
+    return 0
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     repo = CaseRepository(Path(args.db))
     context = AppContext(repository=repo, web_root=Path(args.web_root), user_agent=args.user_agent, timeout=args.timeout)
@@ -72,6 +88,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_init_db(args)
     if args.command == 'sync':
         return cmd_sync(args)
+    if args.command == 'discover-source':
+        return cmd_discover_source(args)
     if args.command == 'serve':
         return cmd_serve(args)
     raise SystemExit(1)

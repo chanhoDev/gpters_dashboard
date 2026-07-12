@@ -94,6 +94,10 @@ class DashboardHTTPRequestHandler(BaseHTTPRequestHandler):
             items = self.context.repository.list_cases(
                 query=query.get('query', [''])[0],
                 cohort=query.get('cohort', [None])[0],
+                tag=query.get('tag', [None])[0],
+                from_date=query.get('from', [None])[0],
+                to_date=query.get('to', [None])[0],
+                sort=query.get('sort', ['recent'])[0],
                 limit=int(query.get('limit', ['100'])[0]),
                 offset=int(query.get('offset', ['0'])[0]),
             )

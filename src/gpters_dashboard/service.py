@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import urljoin, urlparse
 
 from .fetcher import Fetcher, HttpFetcher
 from .models import CasePost, SyncResult, SyncRun
@@ -102,6 +103,52 @@ class CrawlService:
             run=run,
             details=details,
         )
+
+
+def discover_source_url(
+    base_url: str,
+    *,
+    fetcher: Fetcher,
+    target_cohort: str = "22기",
+    candidates: list[str] | None = None,
+) -> str:
+    """Probe likely gpters list URLs and return the first matching list page.
+
+    This is a convenience helper for site tuning: users can point the project at
+    a site root, then let the crawler try the most likely collection routes.
+    """
+
+    normalized_base = base_url.rstrip('/')
+    base = normalized_base if '://' in normalized_base else f'https://{normalized_base}'
+    parsed = urlparse(base)
+    origin = f'{parsed.scheme}://{parsed.netloc}'
+    path = parsed.path.rstrip('/')
+    if path and path not in {'', '/'}:
+        base = origin + path
+    candidate_paths = candidates or [
+        base,
+        urljoin(origin, '/gpters/22'),
+        urljoin(origin, '/gpters?page=1'),
+        urljoin(origin, '/22'),
+        urljoin(origin, '/cases/22'),
+        urljoin(origin, '/case-studies/22'),
+    ]
+    seen: set[str] = set()
+    for candidate in candidate_paths:
+        if candidate in seen:
+            continue
+        seen.add(candidate)
+        try:
+            html = fetcher.fetch(candidate)
+        except Exception:
+            continue
+        try:
+            result = extract_posts_from_list_page(html, base_url=candidate)
+        except Exception:
+            continue
+        if any((post.cohort == target_cohort) or (post.title and target_cohort in post.title) for post in result.posts):
+            return candidate
+    return base
 
 
 @dataclass(slots=True)

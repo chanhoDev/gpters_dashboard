@@ -25,19 +25,19 @@ flowchart LR
 ### `src/gpters_dashboard/`
 - `parser.py` extracts list/detail content and computes content hashes.
 - `storage.py` owns schema creation, upsert, and sync history.
-- `service.py` orchestrates crawl, filtering, and result accounting.
+- `service.py` orchestrates crawl, filtering, source discovery, and result accounting.
 - `app.py` exposes `/api/posts`, `/api/sync`, `/api/sync/runs`, and static assets.
 - `__main__.py` provides the CLI entrypoint.
 
 ### `web/`
 - Search, filter, and sync controls live here.
 - The UI never touches SQLite directly.
-- The UI should keep source URL entry visible because source URLs are user-configured.
+- The UI keeps source URL entry visible because source URLs are user-configured.
 
 ### `tests/`
 - Fixture HTML is the contract for parser behavior.
-- Storage tests protect upsert and sync-run persistence.
-- Service tests protect end-to-end filtering and counting.
+- Storage tests protect upsert, query filters, and sync-run persistence.
+- Service tests protect end-to-end filtering, crawl selection, and source discovery.
 
 ### `docs/`
 - ADRs explain why the repo uses a standalone checkout + SQLite + thin dashboard.
@@ -49,6 +49,7 @@ flowchart LR
 |---|---|
 | New parser field | `parser.py`, `tests/fixtures/*`, `tests/test_parser.py` |
 | New stored column | `storage.py`, `tests/test_storage.py`, ADR update |
+| Search/filter tweak | `storage.py`, `app.py`, `web/app.js`, `tests/test_storage.py` |
 | API response shape | `app.py`, `web/app.js`, smoke test |
 | UI layout tweak | `web/index.html`, `web/styles.css`, `web/app.js` |
 | Source-site structure change | fixture, parser, service, and docs |
@@ -56,6 +57,7 @@ flowchart LR
 ## Verification gates
 - `python3 scripts/check_context_paths.py`
 - `python3 -m unittest discover -s tests -p 'test_*.py'`
+- `./.venv/bin/python -m gpters_dashboard discover-source ...` to tune collection URLs
 - `./.venv/bin/python -m gpters_dashboard sync ...` against a fixture server
 
 ## Freshness rule

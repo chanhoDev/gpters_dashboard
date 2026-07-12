@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import asdict
 import json
 import sqlite3
 from pathlib import Path
@@ -69,12 +68,6 @@ class CaseRepository:
     @staticmethod
     def _json(value: Any) -> str:
         return json.dumps(value, ensure_ascii=False, sort_keys=True)
-
-    @staticmethod
-    def _loads(value: str | None, default: Any) -> Any:
-        if not value:
-            return default
-        return json.loads(value)
 
     @staticmethod
     def _row_to_case(row: sqlite3.Row) -> CasePost:
@@ -160,38 +153,89 @@ class CaseRepository:
             )
         return created
 
+    @staticmethod
+    def _normalize_terms(query: str) -> list[str]:
+        import shlex
+        import re
+
+        pieces: list[str] = []
+        try:
+            pieces = shlex.split(query)
+        except ValueError:
+            pieces = query.split()
+        terms: list[str] = []
+        for piece in pieces:
+            cleaned = re.sub(r"\s+", " ", piece.strip()).strip('"\'')
+            if cleaned:
+                terms.append(cleaned.lower())
+        return terms
+
+    @staticmethod
+    def _matches_filters(row: sqlite3.Row, *, tag: str | None, from_date: str | None, to_date: str | None) -> bool:
+        tags = set(json.loads(row["tags_json"]))
+        if tag and tag not in tags:
+            return False
+        published_at = row["published_at"] or row["fetched_at"]
+        if from_date and published_at and published_at[:10] < from_date:
+            return False
+        if to_date and published_at and published_at[:10] > to_date:
+            return False
+        return True
+
+    @staticmethod
+    def _relevance_score(row: sqlite3.Row, terms: list[str]) -> int:
+        haystacks = [
+            row["title"] or "",
+            row["author_name"] or "",
+            row["summary"] or "",
+            row["content"] or "",
+            row["tags_json"] or "",
+            row["source_url"] or "",
+        ]
+        score = 0
+        for term in terms:
+            term_score = 0
+            for text in haystacks:
+                term_score += text.lower().count(term)
+            if term_score == 0:
+                return -1
+            score += term_score
+        return score
+
     def list_cases(
         self,
         *,
         query: str = "",
         cohort: str | None = None,
+        tag: str | None = None,
+        from_date: str | None = None,
+        to_date: str | None = None,
         limit: int = 100,
         offset: int = 0,
+        sort: str = "recent",
     ) -> list[CasePost]:
-        sql = ["SELECT * FROM case_posts WHERE 1 = 1"]
-        params: list[Any] = []
-        if cohort:
-            sql.append("AND cohort = ?")
-            params.append(cohort)
-        if query:
-            terms = [part.lower() for part in query.split() if part.strip()]
-            for term in terms:
-                clause = "(" + " OR ".join([
-                    "LOWER(title) LIKE ?",
-                    "LOWER(COALESCE(author_name, '')) LIKE ?",
-                    "LOWER(COALESCE(summary, '')) LIKE ?",
-                    "LOWER(content) LIKE ?",
-                    "LOWER(tags_json) LIKE ?",
-                    "LOWER(source_url) LIKE ?",
-                ]) + ")"
-                sql.append(f"AND {clause}")
-                like = f"%{term}%"
-                params.extend([like] * 6)
-        sql.append("ORDER BY COALESCE(published_at, fetched_at) DESC, id DESC LIMIT ? OFFSET ?")
-        params.extend([limit, offset])
         with self._connect() as connection:
-            rows = connection.execute(" ".join(sql), params).fetchall()
-        return [self._row_to_case(row) for row in rows]
+            rows = connection.execute("SELECT * FROM case_posts WHERE 1 = 1" + (" AND cohort = ?" if cohort else "") + " ORDER BY COALESCE(published_at, fetched_at) DESC, id DESC", ([cohort] if cohort else [])).fetchall()
+
+        terms = self._normalize_terms(query) if query else []
+        filtered: list[tuple[int, CasePost]] = []
+        for row in rows:
+            if not self._matches_filters(row, tag=tag, from_date=from_date, to_date=to_date):
+                continue
+            score = self._relevance_score(row, terms) if terms else 0
+            if terms and score < 0:
+                continue
+            filtered.append((score, self._row_to_case(row)))
+
+        if terms:
+            filtered.sort(key=lambda item: (-item[0], item[1].published_at or item[1].fetched_at, -1 if item[1].id is None else -item[1].id))
+            items = [item for _, item in filtered]
+        else:
+            items = [item for _, item in filtered]
+            if sort == "oldest":
+                items.reverse()
+
+        return items[offset:offset + limit]
 
     def get_case(self, case_id: int) -> CasePost | None:
         with self._connect() as connection:

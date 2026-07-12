@@ -6,6 +6,7 @@ gpters 사이트의 22기 사례글을 수집해서 한 화면에서 검색/필�
 - crawler: gpters 목록/상세 페이지를 읽어 SQLite에 저장
 - dashboard: 브라우저에서 목록, 상세, 최근 동기화 기록을 확인
 - evals: fixture 기반 스모크 체크와 반복 가능한 검증
+- source tuning: `discover-source` 로 후보 URL을 빠르게 찾음
 
 ## Project layout
 - `src/gpters_dashboard/` — parser, storage, sync service, HTTP server
@@ -20,7 +21,8 @@ gpters 사이트의 22기 사례글을 수집해서 한 화면에서 검색/필�
 ```bash
 python3 scripts/check_context_paths.py
 python3 -m unittest discover -s tests -p 'test_*.py'
-./.venv/bin/python -m gpters_dashboard init-db --db data/gpters.sqlite3
+./.venv/bin/python -m gpters_dashboard discover-source --base-url https://example.com --cohort 22기
+./.venv/bin/python -m gpters_dashboard sync --db data/gpters.sqlite3 --source-url https://example.com/gpters/22 --cohort 22기
 ./.venv/bin/python -m gpters_dashboard serve --db data/gpters.sqlite3
 ```
 
@@ -30,24 +32,31 @@ python3 -m unittest discover -s tests -p 'test_*.py'
    uv venv .venv
    uv pip install -e . --python .venv/bin/python
    ```
-2. Initialize the database:
+2. Discover the actual source URL if needed:
+   ```bash
+   ./.venv/bin/python -m gpters_dashboard discover-source --base-url https://example.com --cohort 22기
+   ```
+3. Initialize the database:
    ```bash
    ./.venv/bin/python -m gpters_dashboard init-db --db data/gpters.sqlite3
    ```
-3. Start the dashboard:
+4. Start the dashboard:
    ```bash
    ./.venv/bin/python -m gpters_dashboard serve --db data/gpters.sqlite3
    ```
-4. Open `http://127.0.0.1:8000`.
+5. Open `http://127.0.0.1:8000`.
 
-## Source URL note
-The exact gpters source URL is intentionally **configurable**. Use the `Source URL` field in the UI or `--source-url` on the CLI.
+## Search / filter improvements
+- Search now runs through the backend and ranks by relevance.
+- Filters include tag, date range, sort order, and cohort.
+- The UI highlights matched terms in the list and detail panel.
 
 ## Non-obvious rules
 - Keep parser expectations in `tests/fixtures/` first.
 - Use `dataclasses.asdict()` when serializing `slots=True` models.
 - `sitecustomize.py` makes the src layout runnable from checkout.
 - JSON API responses are camelCase for the browser; Python models remain snake_case internally.
+- **Why:** search/filter changes should stay server-backed so the client does not become the source of truth.
 
 ## Related docs
 - [Architecture](docs/ARCHITECTURE.md)

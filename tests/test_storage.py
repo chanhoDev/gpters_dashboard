@@ -11,7 +11,7 @@ from gpters_dashboard.storage import CaseRepository
 
 
 class StorageTest(unittest.TestCase):
-    def test_upsert_and_list(self):
+    def test_upsert_and_search_with_filters(self):
         with tempfile.TemporaryDirectory() as tmp:
             db_path = Path(tmp) / 'cases.sqlite3'
             repo = CaseRepository(db_path)
@@ -32,10 +32,10 @@ class StorageTest(unittest.TestCase):
                 raw_metadata={'page': 1},
             )
             repo.upsert(post)
-            items = repo.list_cases(query='정리', cohort='22기')
-            self.assertEqual(len(items), 1)
-            self.assertEqual(items[0].title, post.title)
-            self.assertEqual(items[0].tags, ['기획', '정리'])
+            self.assertEqual(len(repo.list_cases(query='정리', cohort='22기', tag='기획')), 1)
+            self.assertEqual(len(repo.list_cases(query='데이터 정리', cohort='22기', tag='정리')), 1)
+            self.assertEqual(len(repo.list_cases(query='홍길동', cohort='22기', from_date='2026-06-01', to_date='2026-06-30')), 1)
+            self.assertEqual(len(repo.list_cases(query='없는단어', cohort='22기')), 0)
 
     def test_sync_run_roundtrip(self):
         with tempfile.TemporaryDirectory() as tmp:

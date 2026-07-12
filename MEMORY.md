@@ -10,3 +10,4 @@
   - Storage change: update `storage.py`, schema, and `tests/test_storage.py`.
   - UI change: update `web/index.html`, `web/app.js`, and `web/styles.css` together.
   - Sync change: update `service.py`, `app.py`, and the smoke eval.
+  - Search change: update `storage.py`, `app.py`, `web/app.js`, and the verification docs together.
