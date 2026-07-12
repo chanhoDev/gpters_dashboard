@@ -54,6 +54,7 @@ button:hover,
 .category-chip:hover,
 .post-card:hover { background-color: var(--panel-hover); }
 
+.hidden-ui { display: none !important; }
 .app-shell {
   min-height: 100%;
   display: grid;
@@ -62,8 +63,8 @@ button:hover,
 .topbar {
   display: flex;
   justify-content: space-between;
-  gap: 1.5rem;
-  padding: 1.5rem 1.5rem 1rem;
+  gap: 1.25rem;
+  padding: 1.15rem 1.25rem .95rem;
   border-bottom: 1px solid var(--line-soft);
   background: rgba(10, 11, 15, 0.8);
   backdrop-filter: blur(18px);
@@ -96,6 +97,19 @@ button:hover,
   color: var(--brand-2);
   font-size: .72rem;
   font-weight: 700;
+}
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+  padding: 1rem 1rem 1.25rem;
+  min-height: 0;
+}
+.sidebar, .feed {
+  min-width: 0;
+  display: grid;
+  gap: 1rem;
+  align-content: start;
 }
 h1, h2, p { margin-top: 0; }
 h1 { margin-bottom: .45rem; font-size: clamp(1.45rem, 2vw, 2rem); line-height: 1.1; }
