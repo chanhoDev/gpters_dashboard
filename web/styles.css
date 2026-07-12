@@ -127,6 +127,13 @@ h2 { font-size: 1.05rem; margin: 0; }
   gap: 1rem;
   align-content: start;
 }
+.inspector {
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  padding-right: .15rem;
+}
 .panel {
   background: var(--panel);
   border: 1px solid var(--line);
@@ -306,6 +313,9 @@ h2 { font-size: 1.05rem; margin: 0; }
   min-height: 280px;
   display: grid;
   gap: .8rem;
+  max-height: calc(100vh - 410px);
+  overflow: auto;
+  padding-right: .15rem;
 }
 .detail-view h3 {
   font-size: 1.1rem;
@@ -322,6 +332,9 @@ h2 { font-size: 1.05rem; margin: 0; }
 .runs-list {
   display: grid;
   gap: .7rem;
+  max-height: 260px;
+  overflow: auto;
+  padding-right: .15rem;
 }
 .runs-list > article {
   padding: .9rem;
@@ -361,6 +374,18 @@ h2 { font-size: 1.05rem; margin: 0; }
   .sidebar-actions, .filters-row { grid-template-columns: 1fr; }
   .sidebar { grid-template-columns: 1fr; }
   .inspector { grid-template-columns: 1fr; }
+  .inspector {
+    position: static;
+    max-height: none;
+    overflow: visible;
+    padding-right: 0;
+  }
+  .detail-view,
+  .runs-list {
+    max-height: none;
+    overflow: visible;
+    padding-right: 0;
+  }
 }
 @media (max-width: 640px) {
   .layout { padding: .75rem; }
