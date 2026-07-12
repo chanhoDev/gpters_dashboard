@@ -1,0 +1,10 @@
+# DECISIONS
+
+- [ADR 0001: Source of truth and local runtime](adr/0001-source-of-truth-and-local-runtime.md)
+- [ADR 0002: Crawler contract and dashboard boundaries](adr/0002-crawler-contract-and-dashboard-boundaries.md)
+
+## Common modification patterns
+- Parser changes require fixture updates and a service smoke test.
+- Storage changes require schema review and repository tests.
+- UI changes require browser smoke verification.
+- Cross-cutting changes should be recorded in an ADR.

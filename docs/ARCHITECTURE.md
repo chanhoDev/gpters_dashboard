@@ -1,0 +1,62 @@
+# gpters-case-dashboard architecture
+
+## Overview
+The project intentionally keeps three runtime layers separate:
+
+1. **Crawler + parser** — converts gpters HTML into normalized records.
+2. **Storage** — persists canonical case posts and sync runs in SQLite.
+3. **Dashboard** — reads the HTTP API and renders the browser UI.
+
+## Runtime flow
+```mermaid
+flowchart LR
+  UI[web/index.html + app.js] --> API[src/gpters_dashboard/app.py]
+  API --> SVC[src/gpters_dashboard/service.py]
+  SVC --> PARSER[src/gpters_dashboard/parser.py]
+  SVC --> FETCHER[src/gpters_dashboard/fetcher.py]
+  SVC --> DB[(SQLite)]
+  TESTS[tests/fixtures + unittest] --> PARSER
+  TESTS --> SVC
+  DOCS[docs/ADR + docs/OPERATIONS] --> API
+  DOCS --> PARSER
+```
+
+## Module responsibilities
+### `src/gpters_dashboard/`
+- `parser.py` extracts list/detail content and computes content hashes.
+- `storage.py` owns schema creation, upsert, and sync history.
+- `service.py` orchestrates crawl, filtering, and result accounting.
+- `app.py` exposes `/api/posts`, `/api/sync`, `/api/sync/runs`, and static assets.
+- `__main__.py` provides the CLI entrypoint.
+
+### `web/`
+- Search, filter, and sync controls live here.
+- The UI never touches SQLite directly.
+- The UI should keep source URL entry visible because source URLs are user-configured.
+
+### `tests/`
+- Fixture HTML is the contract for parser behavior.
+- Storage tests protect upsert and sync-run persistence.
+- Service tests protect end-to-end filtering and counting.
+
+### `docs/`
+- ADRs explain why the repo uses a standalone checkout + SQLite + thin dashboard.
+- Operations docs capture the local runbook.
+- Verification docs capture the minimum command set for agents and humans.
+
+## Common change patterns
+| Change | Usually touches |
+|---|---|
+| New parser field | `parser.py`, `tests/fixtures/*`, `tests/test_parser.py` |
+| New stored column | `storage.py`, `tests/test_storage.py`, ADR update |
+| API response shape | `app.py`, `web/app.js`, smoke test |
+| UI layout tweak | `web/index.html`, `web/styles.css`, `web/app.js` |
+| Source-site structure change | fixture, parser, service, and docs |
+
+## Verification gates
+- `python3 scripts/check_context_paths.py`
+- `python3 -m unittest discover -s tests -p 'test_*.py'`
+- `./.venv/bin/python -m gpters_dashboard sync ...` against a fixture server
+
+## Freshness rule
+If the source site changes, update the fixture and docs in the same PR; otherwise the repo drifts from reality.

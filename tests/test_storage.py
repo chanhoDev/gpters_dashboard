@@ -1,0 +1,63 @@
+import sys
+from pathlib import Path
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'src'))
+
+from gpters_dashboard.models import CasePost, SyncRun
+from gpters_dashboard.storage import CaseRepository
+
+
+class StorageTest(unittest.TestCase):
+    def test_upsert_and_list(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / 'cases.sqlite3'
+            repo = CaseRepository(db_path)
+            post = CasePost(
+                source_url='https://gpters.example/gpters/posts/data-cleanup',
+                source_id='data-cleanup',
+                cohort='22기',
+                title='22기 사례글: 데이터 정리',
+                author_name='홍길동',
+                published_at='2026-06-01T09:00:00+09:00',
+                summary='정리 요약',
+                content='본문',
+                tags=['기획', '정리'],
+                thumbnail_url=None,
+                fetched_at='2026-06-01T10:00:00+09:00',
+                content_hash='abc123',
+                status='active',
+                raw_metadata={'page': 1},
+            )
+            repo.upsert(post)
+            items = repo.list_cases(query='정리', cohort='22기')
+            self.assertEqual(len(items), 1)
+            self.assertEqual(items[0].title, post.title)
+            self.assertEqual(items[0].tags, ['기획', '정리'])
+
+    def test_sync_run_roundtrip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / 'cases.sqlite3'
+            repo = CaseRepository(db_path)
+            run = SyncRun(
+                source_url='https://gpters.example/gpters/22',
+                target_cohort='22기',
+                started_at='2026-06-01T10:00:00+09:00',
+                finished_at='2026-06-01T10:05:00+09:00',
+                discovered_count=2,
+                saved_count=1,
+                skipped_count=1,
+                failed_count=0,
+                status='success',
+                message='ok',
+            )
+            repo.record_sync_run(run)
+            latest = repo.latest_sync_run()
+            self.assertIsNotNone(latest)
+            self.assertEqual(latest.saved_count, 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

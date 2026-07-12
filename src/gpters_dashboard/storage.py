@@ -1,0 +1,245 @@
+from __future__ import annotations
+
+from dataclasses import asdict
+import json
+import sqlite3
+from pathlib import Path
+from typing import Any
+
+from .models import CasePost, SyncRun
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS case_posts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_url TEXT NOT NULL UNIQUE,
+    source_id TEXT,
+    cohort TEXT NOT NULL,
+    title TEXT NOT NULL,
+    author_name TEXT,
+    published_at TEXT,
+    summary TEXT,
+    content TEXT NOT NULL,
+    tags_json TEXT NOT NULL,
+    thumbnail_url TEXT,
+    fetched_at TEXT NOT NULL,
+    content_hash TEXT NOT NULL,
+    status TEXT NOT NULL,
+    raw_metadata_json TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_case_posts_cohort ON case_posts(cohort);
+CREATE INDEX IF NOT EXISTS idx_case_posts_published_at ON case_posts(published_at);
+CREATE INDEX IF NOT EXISTS idx_case_posts_fetched_at ON case_posts(fetched_at);
+
+CREATE TABLE IF NOT EXISTS sync_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_url TEXT NOT NULL,
+    target_cohort TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    finished_at TEXT NOT NULL,
+    discovered_count INTEGER NOT NULL,
+    saved_count INTEGER NOT NULL,
+    skipped_count INTEGER NOT NULL,
+    failed_count INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    message TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_sync_runs_started_at ON sync_runs(started_at);
+"""
+
+
+class CaseRepository:
+    def __init__(self, db_path: str | Path) -> None:
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._init_schema()
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(self.db_path)
+        connection.row_factory = sqlite3.Row
+        return connection
+
+    def _init_schema(self) -> None:
+        with self._connect() as connection:
+            connection.executescript(SCHEMA)
+
+    @staticmethod
+    def _json(value: Any) -> str:
+        return json.dumps(value, ensure_ascii=False, sort_keys=True)
+
+    @staticmethod
+    def _loads(value: str | None, default: Any) -> Any:
+        if not value:
+            return default
+        return json.loads(value)
+
+    @staticmethod
+    def _row_to_case(row: sqlite3.Row) -> CasePost:
+        return CasePost(
+            id=row["id"],
+            source_url=row["source_url"],
+            source_id=row["source_id"],
+            cohort=row["cohort"],
+            title=row["title"],
+            author_name=row["author_name"],
+            published_at=row["published_at"],
+            summary=row["summary"],
+            content=row["content"],
+            tags=json.loads(row["tags_json"]),
+            thumbnail_url=row["thumbnail_url"],
+            fetched_at=row["fetched_at"],
+            content_hash=row["content_hash"],
+            status=row["status"],
+            raw_metadata=json.loads(row["raw_metadata_json"]),
+        )
+
+    @staticmethod
+    def _row_to_sync_run(row: sqlite3.Row) -> SyncRun:
+        return SyncRun(
+            id=row["id"],
+            source_url=row["source_url"],
+            target_cohort=row["target_cohort"],
+            started_at=row["started_at"],
+            finished_at=row["finished_at"],
+            discovered_count=row["discovered_count"],
+            saved_count=row["saved_count"],
+            skipped_count=row["skipped_count"],
+            failed_count=row["failed_count"],
+            status=row["status"],
+            message=row["message"],
+        )
+
+    def upsert(self, post: CasePost) -> bool:
+        created = False
+        with self._connect() as connection:
+            row = connection.execute("SELECT id FROM case_posts WHERE source_url = ?", (post.source_url,)).fetchone()
+            created = row is None
+            connection.execute(
+                """
+                INSERT INTO case_posts (
+                    source_url, source_id, cohort, title, author_name, published_at, summary,
+                    content, tags_json, thumbnail_url, fetched_at, content_hash, status,
+                    raw_metadata_json, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT created_at FROM case_posts WHERE source_url = ?), CURRENT_TIMESTAMP), CURRENT_TIMESTAMP)
+                ON CONFLICT(source_url) DO UPDATE SET
+                    source_id=excluded.source_id,
+                    cohort=excluded.cohort,
+                    title=excluded.title,
+                    author_name=excluded.author_name,
+                    published_at=excluded.published_at,
+                    summary=excluded.summary,
+                    content=excluded.content,
+                    tags_json=excluded.tags_json,
+                    thumbnail_url=excluded.thumbnail_url,
+                    fetched_at=excluded.fetched_at,
+                    content_hash=excluded.content_hash,
+                    status=excluded.status,
+                    raw_metadata_json=excluded.raw_metadata_json,
+                    updated_at=CURRENT_TIMESTAMP
+                """,
+                (
+                    post.source_url,
+                    post.source_id,
+                    post.cohort,
+                    post.title,
+                    post.author_name,
+                    post.published_at,
+                    post.summary,
+                    post.content,
+                    self._json(post.tags),
+                    post.thumbnail_url,
+                    post.fetched_at,
+                    post.content_hash,
+                    post.status,
+                    self._json(post.raw_metadata),
+                    post.source_url,
+                ),
+            )
+        return created
+
+    def list_cases(
+        self,
+        *,
+        query: str = "",
+        cohort: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[CasePost]:
+        sql = ["SELECT * FROM case_posts WHERE 1 = 1"]
+        params: list[Any] = []
+        if cohort:
+            sql.append("AND cohort = ?")
+            params.append(cohort)
+        if query:
+            terms = [part.lower() for part in query.split() if part.strip()]
+            for term in terms:
+                clause = "(" + " OR ".join([
+                    "LOWER(title) LIKE ?",
+                    "LOWER(COALESCE(author_name, '')) LIKE ?",
+                    "LOWER(COALESCE(summary, '')) LIKE ?",
+                    "LOWER(content) LIKE ?",
+                    "LOWER(tags_json) LIKE ?",
+                    "LOWER(source_url) LIKE ?",
+                ]) + ")"
+                sql.append(f"AND {clause}")
+                like = f"%{term}%"
+                params.extend([like] * 6)
+        sql.append("ORDER BY COALESCE(published_at, fetched_at) DESC, id DESC LIMIT ? OFFSET ?")
+        params.extend([limit, offset])
+        with self._connect() as connection:
+            rows = connection.execute(" ".join(sql), params).fetchall()
+        return [self._row_to_case(row) for row in rows]
+
+    def get_case(self, case_id: int) -> CasePost | None:
+        with self._connect() as connection:
+            row = connection.execute("SELECT * FROM case_posts WHERE id = ?", (case_id,)).fetchone()
+        return self._row_to_case(row) if row else None
+
+    def count_cases(self, cohort: str | None = None) -> int:
+        sql = "SELECT COUNT(*) AS count FROM case_posts"
+        params: list[Any] = []
+        if cohort:
+            sql += " WHERE cohort = ?"
+            params.append(cohort)
+        with self._connect() as connection:
+            row = connection.execute(sql, params).fetchone()
+        return int(row["count"] if row else 0)
+
+    def record_sync_run(self, run: SyncRun) -> SyncRun:
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO sync_runs (
+                    source_url, target_cohort, started_at, finished_at,
+                    discovered_count, saved_count, skipped_count, failed_count,
+                    status, message
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    run.source_url,
+                    run.target_cohort,
+                    run.started_at,
+                    run.finished_at,
+                    run.discovered_count,
+                    run.saved_count,
+                    run.skipped_count,
+                    run.failed_count,
+                    run.status,
+                    run.message,
+                ),
+            )
+            run.id = cursor.lastrowid
+        return run
+
+    def latest_sync_run(self) -> SyncRun | None:
+        with self._connect() as connection:
+            row = connection.execute("SELECT * FROM sync_runs ORDER BY id DESC LIMIT 1").fetchone()
+        return self._row_to_sync_run(row) if row else None
+
+    def list_sync_runs(self, limit: int = 20) -> list[SyncRun]:
+        with self._connect() as connection:
+            rows = connection.execute("SELECT * FROM sync_runs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        return [self._row_to_sync_run(row) for row in rows]
