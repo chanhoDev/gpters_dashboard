@@ -7,89 +7,108 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div>
-      <p class="eyebrow">gpters crawler dashboard</p>
-      <h1>22기 사례글을 한 번에 보기</h1>
-      <p class="muted">카테고리별 분류 · 한줄 요약 · 클릭 상세 보기</p>
-    </div>
-    <div class="sync-panel">
-      <label>
-        Source URL
-        <input id="source-url" type="url" placeholder="https://www.gpters.org/ai-study-post" />
-      </label>
-      <label>
-        Cohort
-        <input id="target-cohort" type="text" value="22기" />
-      </label>
-      <button id="sync-button">지금 동기화</button>
-      <p id="sync-status" class="status">대기 중</p>
-    </div>
-  </header>
-
-  <main class="layout">
-    <section class="summary-grid" id="summary-grid"></section>
-
-    <section class="controls">
-      <label>
-        검색어
-        <input id="search-box" type="search" placeholder="제목, 작성자, 본문 검색" />
-      </label>
-      <label>
-        태그
-        <input id="tag-filter" type="text" placeholder="예: 기획" />
-      </label>
-      <label>
-        시작일
-        <input id="from-date" type="date" />
-      </label>
-      <label>
-        종료일
-        <input id="to-date" type="date" />
-      </label>
-      <label>
-        정렬
-        <select id="sort-order">
-          <option value="recent">최신순</option>
-          <option value="oldest">오래된순</option>
-        </select>
-      </label>
-      <label>
-        페이지 크기
-        <select id="page-size">
-          <option value="50">50</option>
-          <option value="100" selected>100</option>
-          <option value="200">200</option>
-        </select>
-      </label>
-      <button id="refresh-button">새로고침</button>
-      <button id="clear-filters-button" class="secondary">필터 초기화</button>
-    </section>
-
-    <section class="category-shell">
-      <div class="section-head">
-        <h2>카테고리</h2>
-        <span id="count-label" class="pill"></span>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-block">
+        <div class="brand-mark">g</div>
+        <div>
+          <p class="eyebrow">gpters case dashboard</p>
+          <h1>22기 사례글을 카테고리별로 탐색</h1>
+          <p class="muted">Linear처럼 빠르게 훑고, Airtable처럼 묶어서 보고, 클릭하면 오른쪽에서 상세를 확인합니다.</p>
+        </div>
       </div>
-      <div id="category-pills" class="category-pills"></div>
-      <div id="posts-list" class="posts-list"></div>
-    </section>
+      <div class="sync-panel">
+        <label>
+          Source URL
+          <input id="source-url" type="url" value="https://www.gpters.org/ai-study-post" />
+        </label>
+        <label>
+          Cohort
+          <input id="target-cohort" type="text" value="22기" />
+        </label>
+        <button id="sync-button">지금 동기화</button>
+        <p id="sync-status" class="status">대기 중</p>
+      </div>
+    </header>
 
-    <section class="content-grid">
-      <aside class="detail-panel">
-        <div class="section-head">
-          <h2>상세</h2>
-        </div>
-        <div id="detail-view" class="detail-view">
-          <p class="muted">목록에서 글을 선택하세요.</p>
-        </div>
-        <div class="section-head top-gap">
-          <h2>최근 동기화</h2>
-        </div>
-        <div id="runs-list" class="runs-list"></div>
+    <main class="dashboard-grid">
+      <aside class="sidebar">
+        <section class="panel">
+          <div class="panel-title">Search</div>
+          <label>
+            검색어
+            <input id="search-box" type="search" placeholder="제목, 작성자, 본문" />
+          </label>
+          <label>
+            태그
+            <input id="tag-filter" type="text" placeholder="예: 기획" />
+          </label>
+          <div class="filters-row">
+            <label>
+              시작일
+              <input id="from-date" type="date" />
+            </label>
+            <label>
+              종료일
+              <input id="to-date" type="date" />
+            </label>
+          </div>
+          <div class="filters-row">
+            <label>
+              정렬
+              <select id="sort-order">
+                <option value="recent">최신순</option>
+                <option value="oldest">오래된순</option>
+              </select>
+            </label>
+            <label>
+              페이지 크기
+              <select id="page-size">
+                <option value="50">50</option>
+                <option value="100" selected>100</option>
+                <option value="200">200</option>
+              </select>
+            </label>
+          </div>
+          <div class="sidebar-actions">
+            <button id="refresh-button">새로고침</button>
+            <button id="clear-filters-button" class="secondary">필터 초기화</button>
+          </div>
+        </section>
+
+        <section class="panel panel-tight">
+          <div class="panel-title">Categories</div>
+          <div id="category-list" class="category-list"></div>
+        </section>
       </aside>
-    </section>
-  </main>
+
+      <section class="feed">
+        <section class="summary-grid" id="summary-grid"></section>
+        <div class="feed-head">
+          <div>
+            <h2>사례글 피드</h2>
+            <p class="muted">카테고리별로 묶인 글을 한 줄 요약으로 보여줍니다.</p>
+          </div>
+          <span id="count-label" class="pill"></span>
+        </div>
+        <div id="posts-list" class="posts-list"></div>
+      </section>
+
+      <aside class="inspector">
+        <section class="panel inspector-panel">
+          <div class="panel-title">Inspector</div>
+          <div id="detail-view" class="detail-view">
+            <p class="muted">목록에서 글을 선택하세요.</p>
+          </div>
+        </section>
+
+        <section class="panel panel-tight">
+          <div class="panel-title">Recent syncs</div>
+          <div id="runs-list" class="runs-list"></div>
+        </section>
+      </aside>
+    </main>
+  </div>
 
   <script src="/app.js"></script>
 </body>

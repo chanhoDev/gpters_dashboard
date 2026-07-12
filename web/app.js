@@ -9,7 +9,7 @@ const state = {
 const els = {
   summaryGrid: document.getElementById('summary-grid'),
   postsList: document.getElementById('posts-list'),
-  categoryPills: document.getElementById('category-pills'),
+  categoryList: document.getElementById('category-list'),
   detailView: document.getElementById('detail-view'),
   runsList: document.getElementById('runs-list'),
   countLabel: document.getElementById('count-label'),
@@ -86,27 +86,58 @@ function buildQueryParams() {
   return params;
 }
 
-function groupedItems() {
-  const category = state.selectedCategory;
-  const items = category === 'all' ? state.items : state.items.filter((item) => item.category === category);
-  const groups = new Map();
+function categoryCounts(items) {
+  const counts = new Map();
   for (const item of items) {
+    const key = item.category || '기타';
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'));
+}
+
+function filteredItems() {
+  let items = state.items;
+  if (state.selectedCategory !== 'all') {
+    items = items.filter((item) => (item.category || '기타') === state.selectedCategory);
+  }
+  const query = els.searchBox.value.trim().toLowerCase();
+  const tag = els.tagFilter.value.trim().toLowerCase();
+  const from = els.fromDate.value;
+  const to = els.toDate.value;
+  if (query) {
+    items = items.filter((item) => `${item.title} ${item.author_name || ''} ${item.summary || ''} ${item.content || ''} ${(item.tags || []).join(' ')}`.toLowerCase().includes(query));
+  }
+  if (tag) {
+    items = items.filter((item) => (item.tags || []).join(' ').toLowerCase().includes(tag));
+  }
+  if (from) {
+    items = items.filter((item) => String(item.published_at || item.fetched_at).slice(0, 10) >= from);
+  }
+  if (to) {
+    items = items.filter((item) => String(item.published_at || item.fetched_at).slice(0, 10) <= to);
+  }
+  if (els.sortOrder.value === 'oldest') {
+    items = [...items].reverse();
+  }
+  return items;
+}
+
+function groupedItems() {
+  const groups = new Map();
+  for (const item of filteredItems()) {
     const key = item.category || '기타';
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(item);
   }
-  return [...groups.entries()].sort((a, b) => {
-    const diff = b[1].length - a[1].length;
-    return diff !== 0 ? diff : a[0].localeCompare(b[0], 'ko');
-  });
+  return [...groups.entries()];
 }
 
 function renderSummary() {
   const cohort = els.targetCohort.value.trim() || '22기';
-  const categoryCount = new Set(state.items.map((item) => item.category || '기타')).size;
+  const categories = categoryCounts(state.items).length;
   const cards = [
     ['총 글 수', state.items.length],
-    ['카테고리 수', categoryCount],
+    ['카테고리 수', categories],
     ['선택 카테고리', state.selectedCategory === 'all' ? '전체' : state.selectedCategory],
     ['최근 동기화', state.runs[0] ? state.runs[0].finished_at : '-'],
   ];
@@ -119,39 +150,25 @@ function renderSummary() {
   els.countLabel.textContent = `${cohort} · ${state.items.length}개`;
 }
 
-function renderCategoryPills() {
-  const categoryCounts = new Map();
-  for (const item of state.items) {
-    const category = item.category || '기타';
-    categoryCounts.set(category, (categoryCounts.get(category) || 0) + 1);
-  }
-  const categories = [...categoryCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'));
-  const pills = [
-    ['all', `전체 <span class="count">${state.items.length}</span>`],
-    ...categories.map(([category, count]) => [category, `${escapeHtml(category)} <span class="count">${count}</span>`]),
+function renderCategoryList() {
+  const counts = categoryCounts(state.items);
+  const buttons = [
+    ['all', '전체', state.items.length],
+    ...counts.map(([category, count]) => [category, category, count]),
   ];
-  els.categoryPills.innerHTML = pills.map(([value, label]) => `
-    <button class="category-pill ${state.selectedCategory === value ? 'active' : ''}" data-category="${escapeHtml(value)}" type="button">${label}</button>
+  els.categoryList.innerHTML = buttons.map(([key, label, count]) => `
+    <button class="category-chip ${state.selectedCategory === key ? 'active' : ''}" data-category="${escapeHtml(key)}" type="button">
+      <span>${escapeHtml(label)}</span>
+      <span class="meta">${count}</span>
+    </button>
   `).join('');
-  els.categoryPills.querySelectorAll('[data-category]').forEach((button) => {
+  els.categoryList.querySelectorAll('[data-category]').forEach((button) => {
     button.addEventListener('click', () => {
       state.selectedCategory = button.dataset.category;
       state.selectedId = null;
       renderAll();
     });
   });
-}
-
-function ensureSelection(items) {
-  if (!items.length) {
-    state.selectedId = null;
-    renderDetail(null);
-    return;
-  }
-  if (!state.selectedId || !items.some((item) => item.id === state.selectedId)) {
-    state.selectedId = items[0].id;
-  }
-  renderDetail(items.find((item) => item.id === state.selectedId));
 }
 
 function renderList() {
@@ -188,13 +205,19 @@ function renderList() {
     card.addEventListener('click', () => {
       state.selectedId = Number(card.dataset.id);
       renderList();
-      const found = state.items.find((item) => item.id === state.selectedId);
-      renderDetail(found);
+      renderDetail(state.items.find((item) => item.id === state.selectedId));
     });
   });
 
   const flatItems = groups.flatMap(([, items]) => items);
-  ensureSelection(flatItems);
+  if (!flatItems.length) {
+    renderDetail(null);
+    return;
+  }
+  if (!state.selectedId || !flatItems.some((item) => item.id === state.selectedId)) {
+    state.selectedId = flatItems[0].id;
+  }
+  renderDetail(flatItems.find((item) => item.id === state.selectedId));
 }
 
 function renderDetail(item) {
@@ -230,7 +253,7 @@ function renderRuns() {
 
 function renderAll() {
   renderSummary();
-  renderCategoryPills();
+  renderCategoryList();
   renderList();
   renderRuns();
 }
@@ -264,7 +287,7 @@ function scheduleRefresh() {
     refreshAll().catch((error) => {
       els.syncStatus.textContent = error.message;
     });
-  }, 180);
+  }, 160);
 }
 
 async function syncNow() {
@@ -302,6 +325,7 @@ function clearFilters() {
   els.sortOrder.value = 'recent';
   els.pageSize.value = '100';
   state.selectedCategory = 'all';
+  state.selectedId = null;
   scheduleRefresh();
 }
 
