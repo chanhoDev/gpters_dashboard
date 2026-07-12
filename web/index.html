@@ -94,20 +94,28 @@
         <div id="posts-list" class="posts-list"></div>
       </section>
 
-      <aside class="inspector">
-        <section class="panel inspector-panel">
-          <div class="panel-title">Inspector</div>
-          <div id="detail-view" class="detail-view">
-            <p class="muted">목록에서 글을 선택하세요.</p>
-          </div>
-        </section>
-
-        <section class="panel panel-tight">
-          <div class="panel-title">Recent syncs</div>
-          <div id="runs-list" class="runs-list"></div>
-        </section>
-      </aside>
     </main>
+  </div>
+
+  <div id="inspector-modal" class="modal hidden" aria-hidden="true">
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="inspector-title">
+      <div class="modal-header">
+        <div>
+          <div class="panel-title">Inspector</div>
+          <h2 id="inspector-title">선택한 사례글</h2>
+        </div>
+        <button id="close-inspector" class="secondary modal-close" type="button">닫기</button>
+      </div>
+      <div id="detail-view" class="detail-view modal-detail">
+        <p class="muted">목록에서 글을 선택하세요.</p>
+      </div>
+
+      <section class="panel panel-tight modal-runs-panel">
+        <div class="panel-title">Recent syncs</div>
+        <div id="runs-list" class="runs-list"></div>
+      </section>
+    </div>
   </div>
 
   <script src="/app.js"></script>

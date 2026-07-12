@@ -4,6 +4,7 @@ const state = {
   selectedId: null,
   selectedCategory: 'all',
   loading: false,
+  inspectorOpen: false,
 };
 
 const els = {
@@ -25,6 +26,8 @@ const els = {
   syncStatus: document.getElementById('sync-status'),
   sourceUrl: document.getElementById('source-url'),
   targetCohort: document.getElementById('target-cohort'),
+  inspectorModal: document.getElementById('inspector-modal'),
+  closeInspectorButton: document.getElementById('close-inspector'),
 };
 
 let debounceTimer = null;
@@ -203,9 +206,10 @@ function renderList() {
 
   els.postsList.querySelectorAll('[data-id]').forEach((card) => {
     card.addEventListener('click', () => {
-      state.selectedId = Number(card.dataset.id);
+      const item = state.items.find((entry) => entry.id === Number(card.dataset.id));
+      if (!item) return;
       renderList();
-      renderDetail(state.items.find((item) => item.id === state.selectedId));
+      openInspector(item);
     });
   });
 
@@ -251,11 +255,32 @@ function renderRuns() {
   `).join('');
 }
 
+function updateInspectorModal() {
+  if (!els.inspectorModal) return;
+  const shouldShow = state.inspectorOpen;
+  els.inspectorModal.classList.toggle('hidden', !shouldShow);
+  els.inspectorModal.setAttribute('aria-hidden', String(!shouldShow));
+  document.body.style.overflow = shouldShow ? 'hidden' : '';
+}
+
+function openInspector(item) {
+  if (!item) return;
+  state.selectedId = item.id;
+  state.inspectorOpen = true;
+  renderDetail(item);
+  updateInspectorModal();
+}
+
+function closeInspector() {
+  state.inspectorOpen = false;
+  updateInspectorModal();
+}
 function renderAll() {
   renderSummary();
   renderCategoryList();
   renderList();
   renderRuns();
+  updateInspectorModal();
 }
 
 async function loadPosts() {
@@ -336,6 +361,23 @@ function clearFilters() {
 els.refreshButton.addEventListener('click', () => refreshAll().catch((error) => { els.syncStatus.textContent = error.message; }));
 els.clearFiltersButton.addEventListener('click', clearFilters);
 els.syncButton.addEventListener('click', syncNow);
+if (els.inspectorModal) {
+  els.inspectorModal.querySelectorAll('[data-close-modal]').forEach((node) => node.addEventListener('click', closeInspector));
+}
+if (els.closeInspectorButton) {
+  els.closeInspectorButton.addEventListener('click', closeInspector);
+}
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && state.inspectorOpen) {
+    closeInspector();
+    return;
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    els.searchBox.focus();
+  }
+});
 
 refreshAll().catch((error) => {
   els.syncStatus.textContent = error.message;
