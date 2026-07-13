@@ -63,6 +63,19 @@ a { color: inherit; }
   gap: 12px;
   padding: 0 8px;
 }
+.side-nav-close {
+  display: none;
+  width: 40px;
+  height: 40px;
+  margin-left: auto;
+  place-items: center;
+  color: #434653;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.side-nav-close:hover { color: var(--primary); background: var(--surface-high); }
 .brand-mark {
   width: 42px;
   height: 42px;
@@ -722,6 +735,7 @@ a { color: inherit; }
   }
   body.mobile-nav-open .side-nav { transform: translateX(0); }
   .mobile-menu { display: grid; }
+  .side-nav-close { display: grid; }
   .top-app-bar { padding: 0 16px; }
   .content-wrap { padding: 30px 16px 48px; }
   .archive-columns { display: none; }

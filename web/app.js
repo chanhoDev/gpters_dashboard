@@ -34,6 +34,7 @@ const els = {
   topRefreshButton: document.getElementById('top-refresh-button'),
   topFilterButton: document.getElementById('top-filter-button'),
   mobileMenuButton: document.querySelector('.mobile-menu'),
+  closeMobileMenuButton: document.getElementById('close-mobile-menu'),
   sideNav: document.querySelector('.side-nav'),
   loadMoreButton: document.getElementById('load-more-button'),
 };
@@ -579,6 +580,10 @@ function openFilterPanel() {
   window.setTimeout(() => els.searchBox.focus(), 80);
 }
 
+function closeMobileMenu() {
+  document.body.classList.remove('mobile-nav-open');
+}
+
 [els.searchBox, els.tagFilter, els.fromDate, els.toDate, els.sortOrder, els.pageSize, els.targetCohort].forEach((el) => {
   el.addEventListener('input', scheduleRefresh);
   el.addEventListener('change', scheduleRefresh);
@@ -587,6 +592,7 @@ els.refreshButton.addEventListener('click', () => refreshAll().catch((error) => 
 els.topRefreshButton?.addEventListener('click', () => refreshAll().catch((error) => { els.syncStatus.textContent = error.message; }));
 els.topFilterButton?.addEventListener('click', openFilterPanel);
 els.mobileMenuButton?.addEventListener('click', () => document.body.classList.toggle('mobile-nav-open'));
+els.closeMobileMenuButton?.addEventListener('click', closeMobileMenu);
 els.loadMoreButton?.addEventListener('click', () => loadMore().catch((error) => { els.syncStatus.textContent = error.message; }));
 els.clearFiltersButton.addEventListener('click', clearFilters);
 els.syncButton.addEventListener('click', syncNow);
