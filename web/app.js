@@ -28,6 +28,10 @@ const els = {
   targetCohort: document.getElementById('target-cohort'),
   inspectorModal: document.getElementById('inspector-modal'),
   closeInspectorButton: document.getElementById('close-inspector'),
+  topRefreshButton: document.getElementById('top-refresh-button'),
+  topFilterButton: document.getElementById('top-filter-button'),
+  mobileMenuButton: document.querySelector('.mobile-menu'),
+  sideNav: document.querySelector('.side-nav'),
 };
 
 let debounceTimer = null;
@@ -39,6 +43,17 @@ function escapeHtml(value) {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;');
+}
+
+function formatDisplayDate(value) {
+  if (!value) return '날짜 미상';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return String(value).slice(0, 10);
+  return new Intl.DateTimeFormat('ko-KR', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(parsed);
 }
 
 function highlight(text, terms) {
@@ -178,37 +193,40 @@ function renderList() {
   const terms = queryTerms();
   const groups = groupedItems();
   if (!groups.length) {
-    els.postsList.innerHTML = '<article class="status-box">조회된 사례글이 없습니다.</article>';
+    els.postsList.innerHTML = '<div class="empty-state">조회된 사례글이 없습니다.</div>';
     return;
   }
 
   els.postsList.innerHTML = groups.map(([category, items]) => `
     <section class="category-section">
       <div class="category-header">
-        <div class="category-title">${escapeHtml(category)}</div>
-        <div class="category-count">${items.length}개</div>
+        <span>${escapeHtml(category)}</span>
+        <span>${items.length} articles</span>
       </div>
       <div class="category-items">
         ${items.map((item) => `
-          <article class="post-card ${state.selectedId === item.id ? 'selected' : ''}" data-id="${item.id}">
-            <div class="post-top">
-              <div class="post-title">${highlight(item.title, terms)}</div>
-              <div class="post-meta">${escapeHtml(item.published_at || item.fetched_at)}</div>
-            </div>
-            <div class="post-meta">${highlight(item.author_name || '작성자 미상', terms)} · ${escapeHtml(item.cohort)}</div>
-            <div class="post-tags">${(item.tags || []).map((tag) => `<span class="tag">${highlight(tag, terms)}</span>`).join('')}</div>
-          </article>
+          <button class="archive-row ${state.selectedId === item.id ? 'selected' : ''}" data-id="${item.id}" type="button">
+            <span class="archive-category">${escapeHtml(item.category || '기타')}</span>
+            <span class="archive-title">
+              <strong>${highlight(item.title, terms)}</strong>
+              <span class="archive-tags">
+                ${(item.tags || []).slice(0, 3).map((tag) => `<span class="archive-tag">${highlight(tag, terms)}</span>`).join('')}
+              </span>
+            </span>
+            <span class="archive-meta archive-author">${highlight(item.author_name || '작성자 미상', terms)}</span>
+            <span class="archive-meta archive-date">${escapeHtml(formatDisplayDate(item.published_at || item.fetched_at))}</span>
+          </button>
         `).join('')}
       </div>
     </section>
   `).join('');
 
-  els.postsList.querySelectorAll('[data-id]').forEach((card) => {
-    card.addEventListener('click', () => {
-      const item = state.items.find((entry) => entry.id === Number(card.dataset.id));
+  els.postsList.querySelectorAll('[data-id]').forEach((row) => {
+    row.addEventListener('click', () => {
+      const item = state.items.find((entry) => entry.id === Number(row.dataset.id));
       if (!item) return;
-      renderList();
       openInspector(item);
+      renderList();
     });
   });
 
@@ -233,7 +251,7 @@ function renderDetail(item) {
   els.detailView.innerHTML = `
     <div class="detail-source">원문</div>
     <h3>${highlight(item.title, terms)}</h3>
-    <div class="detail-meta">카테고리: ${escapeHtml(item.category || '기타')} · ${escapeHtml(item.cohort)} · ${highlight(item.author_name || '작성자 미상', terms)} · ${escapeHtml(item.published_at || item.fetched_at)}</div>
+    <div class="detail-meta">카테고리: ${escapeHtml(item.category || '기타')} · ${escapeHtml(item.cohort)} · ${highlight(item.author_name || '작성자 미상', terms)} · ${escapeHtml(formatDisplayDate(item.published_at || item.fetched_at))}</div>
     <div class="post-tags">${(item.tags || []).map((tag) => `<span class="tag">${highlight(tag, terms)}</span>`).join('')}</div>
     <pre>${articleText ? highlight(articleText, terms) : '원문 내용이 없습니다.'}</pre>
     <p class="detail-meta">원문: <a href="${escapeHtml(item.source_url)}" target="_blank" rel="noreferrer">${escapeHtml(item.source_url)}</a></p>
@@ -354,11 +372,23 @@ function clearFilters() {
   scheduleRefresh();
 }
 
+function openFilterPanel() {
+  const filterPanel = document.querySelector('.utility-panel');
+  if (filterPanel) filterPanel.open = true;
+  if (window.matchMedia('(max-width: 860px)').matches) {
+    document.body.classList.add('mobile-nav-open');
+  }
+  window.setTimeout(() => els.searchBox.focus(), 80);
+}
+
 [els.searchBox, els.tagFilter, els.fromDate, els.toDate, els.sortOrder, els.pageSize, els.targetCohort].forEach((el) => {
   el.addEventListener('input', scheduleRefresh);
   el.addEventListener('change', scheduleRefresh);
 });
 els.refreshButton.addEventListener('click', () => refreshAll().catch((error) => { els.syncStatus.textContent = error.message; }));
+els.topRefreshButton?.addEventListener('click', () => refreshAll().catch((error) => { els.syncStatus.textContent = error.message; }));
+els.topFilterButton?.addEventListener('click', openFilterPanel);
+els.mobileMenuButton?.addEventListener('click', () => document.body.classList.toggle('mobile-nav-open'));
 els.clearFiltersButton.addEventListener('click', clearFilters);
 els.syncButton.addEventListener('click', syncNow);
 if (els.inspectorModal) {
@@ -373,9 +403,13 @@ document.addEventListener('keydown', (event) => {
     closeInspector();
     return;
   }
+  if (event.key === 'Escape' && document.body.classList.contains('mobile-nav-open')) {
+    document.body.classList.remove('mobile-nav-open');
+    return;
+  }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault();
-    els.searchBox.focus();
+    openFilterPanel();
   }
 });
 

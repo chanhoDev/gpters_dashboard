@@ -3,119 +3,152 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>gpters 22기 사례글 대시보드</title>
+  <title>GPTers 22기 사례글 아카이브</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Serif:wght@500;600;700;800&family=Public+Sans:wght@500;600;700&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <div class="app-shell">
-    <header class="topbar">
+    <aside class="side-nav">
       <div class="brand-block">
-        <div class="brand-mark">g</div>
+        <div class="brand-mark">G</div>
         <div>
-          <p class="eyebrow">gpters case dashboard</p>
-          <h1>22기 사례글을 카테고리별로 탐색</h1>
-          <p class="muted">Linear처럼 빠르게 훑고, Airtable처럼 묶어서 보고, 클릭하면 오른쪽에서 상세를 확인합니다.</p>
+          <h1>GPTers Archive</h1>
+          <p>22기 사례글 큐레이션</p>
         </div>
       </div>
-      <div class="sync-panel hidden-ui">
-        <label>
-          Source URL
-          <input id="source-url" type="url" value="https://www.gpters.org/ai-study-post" />
-        </label>
-        <label>
-          Cohort
-          <input id="target-cohort" type="text" value="22기" />
-        </label>
-        <button id="sync-button">지금 동기화</button>
-        <p id="sync-status" class="status">대기 중</p>
+
+      <nav class="nav-list" aria-label="대시보드 메뉴">
+        <a class="nav-item active" href="#archive">
+          <span class="material-symbols-outlined">library_books</span>
+          사례글 아카이브
+        </a>
+
+        <details class="utility-panel">
+          <summary>
+            <span class="material-symbols-outlined">tune</span>
+            검색·필터
+          </summary>
+          <div class="utility-content">
+            <label>검색어<input id="search-box" type="search" placeholder="제목, 작성자, 본문" /></label>
+            <label>태그<input id="tag-filter" type="text" placeholder="예: 자동화" /></label>
+            <div class="control-grid">
+              <label>시작일<input id="from-date" type="date" /></label>
+              <label>종료일<input id="to-date" type="date" /></label>
+            </div>
+            <div class="control-grid">
+              <label>정렬
+                <select id="sort-order">
+                  <option value="recent">최신순</option>
+                  <option value="oldest">오래된순</option>
+                </select>
+              </label>
+              <label>개수
+                <select id="page-size">
+                  <option value="50">50</option>
+                  <option value="100" selected>100</option>
+                  <option value="200">200</option>
+                </select>
+              </label>
+            </div>
+            <div id="category-list" class="category-list"></div>
+            <div class="utility-actions">
+              <button id="refresh-button" type="button">새로고침</button>
+              <button id="clear-filters-button" class="secondary" type="button">초기화</button>
+            </div>
+          </div>
+        </details>
+
+        <details class="utility-panel">
+          <summary>
+            <span class="material-symbols-outlined">sync</span>
+            동기화 설정
+          </summary>
+          <div class="utility-content sync-panel">
+            <label>Source URL<input id="source-url" type="url" value="https://www.gpters.org/ai-study-post" /></label>
+            <label>기수<input id="target-cohort" type="text" value="22기" /></label>
+            <button id="sync-button" type="button">지금 동기화</button>
+            <p id="sync-status" class="status" role="status" aria-live="polite">대기 중</p>
+          </div>
+        </details>
+      </nav>
+
+      <div class="side-footer">
+        <p>Alexandria · Digital Curator</p>
+        <p>GPTers 사례글을 원문 중심으로 탐색합니다.</p>
       </div>
-    </header>
+    </aside>
 
-    <main class="dashboard-grid">
-      <aside class="sidebar hidden-ui">
-        <section class="panel">
-          <div class="panel-title">Search</div>
-          <label>
-            검색어
-            <input id="search-box" type="search" placeholder="제목, 작성자, 본문" />
-          </label>
-          <label>
-            태그
-            <input id="tag-filter" type="text" placeholder="예: 기획" />
-          </label>
-          <div class="filters-row">
-            <label>
-              시작일
-              <input id="from-date" type="date" />
-            </label>
-            <label>
-              종료일
-              <input id="to-date" type="date" />
-            </label>
-          </div>
-          <div class="filters-row">
-            <label>
-              정렬
-              <select id="sort-order">
-                <option value="recent">최신순</option>
-                <option value="oldest">오래된순</option>
-              </select>
-            </label>
-            <label>
-              페이지 크기
-              <select id="page-size">
-                <option value="50">50</option>
-                <option value="100" selected>100</option>
-                <option value="200">200</option>
-              </select>
-            </label>
-          </div>
-          <div class="sidebar-actions">
-            <button id="refresh-button">새로고침</button>
-            <button id="clear-filters-button" class="secondary">필터 초기화</button>
-          </div>
-        </section>
+    <main class="main-canvas" id="archive">
+      <header class="top-app-bar">
+        <button class="mobile-menu" type="button" aria-label="메뉴 열기">
+          <span class="material-symbols-outlined">menu</span>
+        </button>
+        <div class="top-title">AI GPTers Community</div>
+        <div class="top-actions">
+          <button id="top-filter-button" class="icon-button" type="button" aria-label="검색 필터 열기">
+            <span class="material-symbols-outlined">search</span>
+          </button>
+          <button id="top-refresh-button" class="icon-button" type="button" aria-label="새로고침">
+            <span class="material-symbols-outlined">refresh</span>
+          </button>
+        </div>
+      </header>
 
-        <section class="panel panel-tight">
-          <div class="panel-title">Categories</div>
-          <div id="category-list" class="category-list"></div>
-        </section>
-      </aside>
-
-      <section class="feed">
-        <section class="summary-grid hidden-ui" id="summary-grid"></section>
-        <div class="feed-head hidden-ui">
+      <section class="content-wrap">
+        <div class="page-heading">
           <div>
-            <h2>사례글 리스트</h2>
-            <p class="muted">제목을 먼저 보고, 클릭하면 팝업에서 상세 내용을 확인합니다.</p>
+            <p class="eyebrow">CASE ARCHIVE · 22기</p>
+            <h2>사례글 아카이브</h2>
+            <p>제목을 클릭하면 요약이 아닌 수집된 원문을 읽을 수 있습니다.</p>
           </div>
-          <span id="count-label" class="pill"></span>
+          <span id="count-label" class="count-pill"></span>
         </div>
-        <div id="posts-list" class="posts-list"></div>
-      </section>
 
+        <section id="summary-grid" class="summary-grid" hidden></section>
+
+        <section class="archive-board" aria-label="사례글 목록">
+          <div class="archive-toolbar">
+            <div>
+              <span class="toolbar-kicker">CURATED LIST</span>
+              <strong>카테고리별 사례글</strong>
+            </div>
+            <span class="toolbar-hint">행을 선택해 원문 보기</span>
+          </div>
+          <div class="archive-columns" aria-hidden="true">
+            <span>카테고리</span>
+            <span>제목</span>
+            <span>작성자</span>
+            <span>게시일</span>
+          </div>
+          <div id="posts-list" class="posts-list" aria-live="polite"></div>
+        </section>
+      </section>
     </main>
   </div>
 
   <div id="inspector-modal" class="modal hidden" aria-hidden="true">
     <div class="modal-backdrop" data-close-modal></div>
-    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="inspector-title">
-      <div class="modal-header">
+    <article class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="inspector-title">
+      <header class="modal-header">
         <div>
-          <div class="panel-title">Inspector</div>
+          <p class="eyebrow">ORIGINAL ARTICLE</p>
           <h2 id="inspector-title">선택한 사례글</h2>
         </div>
-        <button id="close-inspector" class="secondary modal-close" type="button">닫기</button>
-      </div>
+        <button id="close-inspector" class="icon-button modal-close" type="button" aria-label="원문 닫기">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </header>
       <div id="detail-view" class="detail-view modal-detail">
         <p class="muted">목록에서 글을 선택하세요.</p>
       </div>
-
-      <section class="panel panel-tight modal-runs-panel">
-        <div class="panel-title">Recent syncs</div>
+      <details class="modal-runs-panel">
+        <summary>최근 동기화 내역</summary>
         <div id="runs-list" class="runs-list"></div>
-      </section>
-    </div>
+      </details>
+    </article>
   </div>
 
   <script src="/app.js"></script>
