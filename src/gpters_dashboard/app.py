@@ -3,14 +3,12 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass, field
 from http import HTTPStatus
-from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from .presentation import serialize_case_post
-from .gpters_auth import GptersAuthError, GptersClient, GptersSessionStore
 from .rich_content import fetch_rich_article
 from .service import SyncManager
 from .storage import CaseRepository
@@ -26,8 +24,7 @@ class AppContext:
     user_agent: str = "gpters-case-dashboard/0.1"
     timeout: int = 20
     rich_article_cache: dict[tuple[int, str], dict[str, Any]] = field(default_factory=dict)
-    gpters_client: GptersClient = field(default_factory=GptersClient)
-    gpters_sessions: GptersSessionStore = field(default_factory=GptersSessionStore)
+
 
 
 class DashboardHTTPRequestHandler(BaseHTTPRequestHandler):
@@ -40,59 +37,13 @@ class DashboardHTTPRequestHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args: Any) -> None:  # pragma: no cover - noisy server logs
         return
 
-    def _send_json(self, payload: Any, status: int = 200, *, headers: dict[str, str] | None = None) -> None:
+    def _send_json(self, payload: Any, status: int = 200) -> None:
         data = json.dumps(payload, ensure_ascii=False).encode('utf-8')
         self.send_response(status)
         self.send_header('Content-Type', 'application/json; charset=utf-8')
         self.send_header('Content-Length', str(len(data)))
-        for name, value in (headers or {}).items():
-            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(data)
-
-    def _cookie_value(self, name: str) -> str | None:
-        cookie = SimpleCookie()
-        try:
-            cookie.load(self.headers.get('Cookie', ''))
-        except Exception:
-            return None
-        morsel = cookie.get(name)
-        return morsel.value if morsel else None
-
-    def _gpters_session_id(self) -> str | None:
-        return self._cookie_value('gpters_session')
-
-    def _gpters_member(self):
-        return self.context.gpters_sessions.get(self._gpters_session_id())
-
-    def _session_cookie(self, session_id: str, *, clear: bool = False) -> str:
-        max_age = 0 if clear else 8 * 60 * 60
-        value = '' if clear else session_id
-        parts = [f'gpters_session={value}', 'Path=/', 'HttpOnly', 'SameSite=Strict', f'Max-Age={max_age}']
-        if self.headers.get('X-Forwarded-Proto', '').lower() == 'https':
-            parts.append('Secure')
-        return '; '.join(parts)
-
-    def _oauth_state_cookie(self, state: str) -> str:
-        parts = [f'gpters_oauth_state={state}', 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=600']
-        if self.headers.get('X-Forwarded-Proto', '').lower() == 'https':
-            parts.append('Secure')
-        return '; '.join(parts)
-
-    def _public_origin(self) -> str:
-        scheme = self.headers.get('X-Forwarded-Proto', '').lower() or 'http'
-        if scheme not in {'http', 'https'}:
-            scheme = 'http'
-        host = self.headers.get('Host', '127.0.0.1').strip()
-        return f'{scheme}://{host}'
-
-    def _send_redirect(self, location: str, *, cookie: str | None = None) -> None:
-        self.send_response(302)
-        self.send_header('Location', location)
-        if cookie:
-            self.send_header('Set-Cookie', cookie)
-        self.send_header('Content-Length', '0')
-        self.end_headers()
 
     def _send_text(self, text: str, content_type: str = 'text/plain; charset=utf-8', status: int = 200) -> None:
         data = text.encode('utf-8')
@@ -133,55 +84,16 @@ class DashboardHTTPRequestHandler(BaseHTTPRequestHandler):
                 return
             self._send_text('Missing web/index.html', status=500)
             return
-        if path in {'/app.js', '/login.js', '/styles.css'}:
+        if path in {'/app.js', '/styles.css'}:
             if self._serve_static(path.lstrip('/')):
                 return
             self._send_text(f'Missing web asset: {path}', status=404)
             return
-        if path == '/login.html':
-            if self._serve_static('login.html'):
-                return
-            self._send_text('Missing web/login.html', status=500)
-            return
+
         if path == '/api/health':
             self._send_json({'ok': True})
             return
-        if path == '/api/gpters/kakao/start':
-            callback_url = f'{self._public_origin()}/api/gpters/kakao/callback'
-            try:
-                authorization_url, state = self.context.gpters_client.build_sso_url(callback_url)
-            except GptersAuthError:
-                self._send_redirect('/login.html?error=oauth_start')
-                return
-            self._send_redirect(authorization_url, cookie=self._oauth_state_cookie(state))
-            return
-        if path == '/api/gpters/kakao/callback':
-            query = parse_qs(parsed.query)
-            code = query.get('code', [''])[0]
-            state = query.get('state', [''])[0]
-            expected_state = self._cookie_value('gpters_oauth_state')
-            if query.get('error') or not code or not state or not expected_state or state != expected_state:
-                self._send_redirect('/login.html?error=oauth_callback')
-                return
-            try:
-                member = self.context.gpters_client.login_with_sso_code(code, state)
-            except GptersAuthError:
-                self._send_redirect('/login.html?error=oauth_exchange')
-                return
-            session_id = self.context.gpters_sessions.create(member)
-            self._send_redirect('/', cookie=self._session_cookie(session_id))
-            return
-        if path == '/api/gpters/session':
-            member = self._gpters_member()
-            self._send_json({
-                'authenticated': member is not None,
-                'member': ({
-                    'id': member.member_id,
-                    'name': member.member_name,
-                    'username': member.username,
-                } if member else None),
-            })
-            return
+
         if path == '/api/posts':
             query = parse_qs(parsed.query)
             items = self.context.repository.list_cases(
@@ -313,71 +225,6 @@ class DashboardHTTPRequestHandler(BaseHTTPRequestHandler):
             body = self._read_json_body()
         except json.JSONDecodeError:
             self._send_json({'error': 'invalid json'}, status=400)
-            return
-
-        if path == '/api/gpters/login':
-            username_or_email = str(body.get('usernameOrEmail') or '').strip()
-            password = str(body.get('password') or '')
-            if not username_or_email or not password:
-                self._send_json({'error': '이메일과 비밀번호를 입력하세요.'}, status=400)
-                return
-            try:
-                member = self.context.gpters_client.login(username_or_email, password)
-            except GptersAuthError as exc:
-                self._send_json({'error': str(exc)}, status=401)
-                return
-            session_id = self.context.gpters_sessions.create(member)
-            self._send_json(
-                {
-                    'authenticated': True,
-                    'member': {'id': member.member_id, 'name': member.member_name, 'username': member.username},
-                },
-                headers={'Set-Cookie': self._session_cookie(session_id)},
-            )
-            return
-
-        if path == '/api/gpters/logout':
-            session_id = self._gpters_session_id()
-            self.context.gpters_sessions.revoke(session_id)
-            self._send_json(
-                {'authenticated': False, 'member': None},
-                headers={'Set-Cookie': self._session_cookie('', clear=True)},
-            )
-            return
-
-        if path.startswith('/api/posts/') and path.endswith('/source-comments'):
-            parts = path.strip('/').split('/')
-            if len(parts) != 4:
-                self._send_json({'error': 'invalid source comments path'}, status=400)
-                return
-            try:
-                case_id = int(parts[2])
-            except ValueError:
-                self._send_json({'error': 'invalid id'}, status=400)
-                return
-            member = self._gpters_member()
-            if member is None:
-                self._send_json({'error': 'GPTers 로그인이 필요합니다.'}, status=401)
-                return
-            case = self.context.repository.get_case(case_id)
-            if not case:
-                self._send_json({'error': 'not found'}, status=404)
-                return
-            if not case.source_id:
-                self._send_json({'error': '원본 GPTers 게시글 ID가 없습니다.'}, status=422)
-                return
-            content = str(body.get('content') or '').replace('\x00', '').strip()
-            if not content or len(content) > 2000:
-                self._send_json({'error': 'content must be between 1 and 2000 characters'}, status=400)
-                return
-            try:
-                reply = self.context.gpters_client.add_reply(member.access_token, case.source_id, content)
-            except (GptersAuthError, ValueError) as exc:
-                self._send_json({'error': str(exc)}, status=502)
-                return
-            for cache_key in [key for key in self.context.rich_article_cache if key[0] == case_id]:
-                self.context.rich_article_cache.pop(cache_key, None)
-            self._send_json(asdict(reply), status=201)
             return
 
         if path.startswith('/api/posts/') and path.endswith('/comments'):

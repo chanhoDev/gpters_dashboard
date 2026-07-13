@@ -16,32 +16,22 @@ class MobileSidebarTest(unittest.TestCase):
         self.assertIn("els.closeMobileMenuButton?.addEventListener('click', closeMobileMenu)", javascript)
 
 
-    def test_gpters_login_uses_separate_page_and_session_specific_actions(self):
+    def test_dashboard_has_no_login_or_source_comment_controls(self):
         dashboard_html = (ROOT / 'web' / 'index.html').read_text(encoding='utf-8')
-        login_html_path = ROOT / 'web' / 'login.html'
-        login_javascript_path = ROOT / 'web' / 'login.js'
         javascript = (ROOT / 'web' / 'app.js').read_text(encoding='utf-8')
 
-        self.assertNotIn('id="gpters-login-form"', dashboard_html)
-        self.assertNotIn('gpters-auth-panel', dashboard_html)
-        self.assertIn('id="gpters-login-link"', dashboard_html)
-        self.assertIn('id="gpters-session-actions"', dashboard_html)
-        self.assertIn('id="gpters-logout-button"', dashboard_html)
-        self.assertIn('id="gpters-session-actions" class="session-actions" hidden', dashboard_html)
-        self.assertTrue(login_html_path.exists())
-        self.assertTrue(login_javascript_path.exists())
-
-        login_html = login_html_path.read_text(encoding='utf-8')
-        self.assertIn('id="gpters-login-form"', login_html)
-        self.assertIn('id="gpters-login-email"', login_html)
-        self.assertIn('id="gpters-login-password"', login_html)
-        self.assertIn('id="kakao-login-link"', login_html)
-        self.assertIn('href="/api/gpters/kakao/start"', login_html)
-        self.assertNotIn('id="gpters-logout-button"', login_html)
-        self.assertIn("gptersLoginLink.hidden = authenticated", javascript)
-        self.assertIn("gptersSessionActions.hidden = !authenticated", javascript)
-        self.assertIn('id="comment-destination"', javascript)
-        self.assertIn("/source-comments`,", javascript)
+        self.assertFalse((ROOT / 'web' / 'login.html').exists())
+        self.assertFalse((ROOT / 'web' / 'login.js').exists())
+        for marker in [
+            'gpters-login',
+            'gpters-session',
+            'gpters-logout',
+            'kakao-login',
+            'comment-destination',
+            '/source-comments',
+        ]:
+            self.assertNotIn(marker, dashboard_html)
+            self.assertNotIn(marker, javascript)
 
 
 if __name__ == '__main__':
