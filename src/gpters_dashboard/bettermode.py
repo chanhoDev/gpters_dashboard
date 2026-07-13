@@ -104,6 +104,7 @@ query Search($query:String!, $limit:Int!, $filters:FiltersInput, $searchConfig:S
       publishedAt
       updatedAt
       tagIds
+      repliesCount
       textContent
       createdBy{member{name username relativeUrl}}
       tags{title slug id}
@@ -196,6 +197,7 @@ def crawl_ai_study_22_posts(source_url: str, html: str, repository: CaseReposito
                         "slug": node.get("slug"),
                         "relativeUrl": node.get("relativeUrl"),
                         "tagIds": node.get("tagIds") or [],
+                        "repliesCount": int(node.get("repliesCount") or 0),
                     },
                 )
                 created = repository.upsert(post)

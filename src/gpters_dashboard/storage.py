@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .models import CasePost, SyncRun
+from .models import CasePost, LocalComment, SyncRun
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS case_posts (
@@ -31,6 +32,16 @@ CREATE TABLE IF NOT EXISTS case_posts (
 CREATE INDEX IF NOT EXISTS idx_case_posts_cohort ON case_posts(cohort);
 CREATE INDEX IF NOT EXISTS idx_case_posts_published_at ON case_posts(published_at);
 CREATE INDEX IF NOT EXISTS idx_case_posts_fetched_at ON case_posts(fetched_at);
+
+CREATE TABLE IF NOT EXISTS local_comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_post_id INTEGER NOT NULL,
+    author_name TEXT NOT NULL,
+    content TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(case_post_id) REFERENCES case_posts(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_local_comments_case_post_id ON local_comments(case_post_id, id);
 
 CREATE TABLE IF NOT EXISTS sync_runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -87,6 +98,16 @@ class CaseRepository:
             content_hash=row["content_hash"],
             status=row["status"],
             raw_metadata=json.loads(row["raw_metadata_json"]),
+        )
+
+    @staticmethod
+    def _row_to_local_comment(row: sqlite3.Row) -> LocalComment:
+        return LocalComment(
+            id=row["id"],
+            case_post_id=row["case_post_id"],
+            author_name=row["author_name"],
+            content=row["content"],
+            created_at=row["created_at"],
         )
 
     @staticmethod
@@ -251,6 +272,41 @@ class CaseRepository:
         with self._connect() as connection:
             row = connection.execute(sql, params).fetchone()
         return int(row["count"] if row else 0)
+
+    def add_local_comment(self, case_post_id: int, *, author_name: str, content: str) -> LocalComment:
+        created_at = datetime.now(timezone.utc).astimezone().isoformat()
+        with self._connect() as connection:
+            exists = connection.execute("SELECT 1 FROM case_posts WHERE id = ?", (case_post_id,)).fetchone()
+            if not exists:
+                raise ValueError("case post not found")
+            cursor = connection.execute(
+                "INSERT INTO local_comments (case_post_id, author_name, content, created_at) VALUES (?, ?, ?, ?)",
+                (case_post_id, author_name, content, created_at),
+            )
+            row = connection.execute("SELECT * FROM local_comments WHERE id = ?", (cursor.lastrowid,)).fetchone()
+        if row is None:  # pragma: no cover - SQLite insert invariant
+            raise RuntimeError("could not read inserted local comment")
+        return self._row_to_local_comment(row)
+
+    def list_local_comments(self, case_post_id: int) -> list[LocalComment]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM local_comments WHERE case_post_id = ? ORDER BY id ASC",
+                (case_post_id,),
+            ).fetchall()
+        return [self._row_to_local_comment(row) for row in rows]
+
+    def local_comment_counts(self, case_post_ids: list[int]) -> dict[int, int]:
+        ids = [case_id for case_id in case_post_ids if case_id is not None]
+        if not ids:
+            return {}
+        placeholders = ",".join("?" for _ in ids)
+        with self._connect() as connection:
+            rows = connection.execute(
+                f"SELECT case_post_id, COUNT(*) AS count FROM local_comments WHERE case_post_id IN ({placeholders}) GROUP BY case_post_id",
+                ids,
+            ).fetchall()
+        return {int(row["case_post_id"]): int(row["count"]) for row in rows}
 
     def record_sync_run(self, run: SyncRun) -> SyncRun:
         with self._connect() as connection:

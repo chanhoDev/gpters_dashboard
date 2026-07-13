@@ -47,6 +47,7 @@ def serialize_case_post(post: CasePost, cohort: str = '22기') -> dict:
     payload = asdict(post)
     payload['category'] = derive_category(post, cohort=cohort)
     payload['one_line_summary'] = summarize_post(post)
+    payload['source_comment_count'] = int(post.raw_metadata.get('repliesCount') or 0)
     return payload
 
 

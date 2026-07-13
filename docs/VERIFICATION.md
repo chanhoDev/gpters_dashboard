@@ -16,6 +16,7 @@ python3 -m unittest discover -s tests -p 'test_*.py'
 4. Re-run the same sync and confirm the record is updated, not duplicated.
 5. Open the dashboard and confirm each category section shows a one-line summary and that clicking a card shows the full content.
 6. Call `GET /api/posts/{id}/rich` and confirm sanitized HTML contains the source headings and images without scripts or event-handler attributes.
+7. Confirm list rows show BetterMode reply counts, the rich endpoint returns source reply bodies, and `POST /api/posts/{id}/comments` persists a local dashboard comment.
 
 ## Actual tested source
 - `https://www.gpters.org/ai-study-post`

@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import json
+import re
 from dataclasses import dataclass
 from html import escape
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlparse
 from urllib.request import Request, urlopen
+
+from .html_tools import HtmlNode, attr, find_all, first, node_text, parse_html
 
 _ALLOWED_TAGS = {
     'a', 'blockquote', 'br', 'code', 'em', 'figcaption', 'figure', 'h2', 'h3', 'h4',
@@ -17,9 +21,18 @@ _MAX_HTML_BYTES = 12 * 1024 * 1024
 
 
 @dataclass(frozen=True, slots=True)
+class SourceComment:
+    author_name: str
+    content: str
+    created_at: str | None = None
+    avatar_url: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class RichArticle:
     html: str
     image_count: int
+    comments: tuple[SourceComment, ...] = ()
 
 
 def _safe_remote_url(value: str, base_url: str, *, allow_mailto: bool = False) -> str | None:
@@ -137,6 +150,92 @@ class _GptersArticleSanitizer(HTMLParser):
             self.parts.append(escape(data))
 
 
+def _ancestor_with_classes(node: HtmlNode, required: set[str]) -> HtmlNode | None:
+    current = node.parent
+    while current is not None:
+        if required.issubset(current.class_list()):
+            return current
+        current = current.parent
+    return None
+
+
+def _comment_text_from_html(content_html: str) -> str:
+    root = parse_html(content_html)
+    paragraphs = [' '.join(node_text(node).split()) for node in find_all(root, 'p')]
+    content = '\n\n'.join(part for part in paragraphs if part and part != '\u200b')
+    return content or ' '.join(node_text(root).split())
+
+
+def _extract_bm_data_comments(html: str, source_url: str) -> tuple[SourceComment, ...]:
+    match = re.search(r"window\['__BM_DATA__'\]=(\{.*?\});?</script>", html, re.S)
+    if not match:
+        return ()
+    try:
+        data = json.loads(match.group(1))
+    except json.JSONDecodeError:
+        return ()
+    nodes = (((data.get('routeData') or {}).get('post') or {}).get('replies') or {}).get('nodes') or []
+    comments: list[SourceComment] = []
+    for node in nodes:
+        field = next((item for item in (node.get('mappingFields') or []) if item.get('key') == 'content'), None)
+        raw_value = field.get('value') if field else ''
+        if isinstance(raw_value, str):
+            try:
+                content_html = json.loads(raw_value)
+            except json.JSONDecodeError:
+                content_html = raw_value
+        else:
+            content_html = ''
+        content = _comment_text_from_html(content_html) if content_html else ''
+        if not content:
+            continue
+        member = ((node.get('owner') or {}).get('member') or {})
+        picture = member.get('profilePicture') or {}
+        urls = picture.get('urls') or {}
+        avatar_url = _safe_remote_url(urls.get('small') or urls.get('thumb') or picture.get('url') or '', source_url)
+        comments.append(SourceComment(
+            author_name=(member.get('name') or member.get('username') or 'GPTers 사용자').strip(),
+            content=content,
+            created_at=node.get('createdAt'),
+            avatar_url=avatar_url,
+        ))
+    return tuple(comments)
+
+
+def _extract_source_comments(html: str, source_url: str) -> tuple[SourceComment, ...]:
+    embedded_comments = _extract_bm_data_comments(html, source_url)
+    if embedded_comments:
+        return embedded_comments
+    root = parse_html(html)
+    comments: list[SourceComment] = []
+    for article in find_all(root, 'article.prose'):
+        if 'text-md' not in article.class_list():
+            continue
+        paragraphs = [' '.join(node_text(node).split()) for node in find_all(article, 'p')]
+        content = '\n\n'.join(part for part in paragraphs if part and part != '\u200b')
+        if not content:
+            content = ' '.join(node_text(article).split())
+        if not content:
+            continue
+
+        container = _ancestor_with_classes(article, {'grow', 'pt-1'})
+        header = container.children[0] if container and container.children else container
+        author_link = first(header, 'a[title]') if header else None
+        author_name = (attr(author_link, 'title') or node_text(author_link) or 'GPTers 사용자').strip()
+        time_node = first(header, 'time') if header else None
+        created_at = attr(time_node, 'datetime') or node_text(time_node) or None
+        avatar_scope = container.parent if container and container.parent else container
+        avatar_node = first(avatar_scope, 'img') if avatar_scope else None
+        avatar_url = _safe_remote_url(attr(avatar_node, 'src') or '', source_url) if avatar_node else None
+        comments.append(SourceComment(
+            author_name=author_name,
+            content=content,
+            created_at=created_at,
+            avatar_url=avatar_url,
+        ))
+    return tuple(comments)
+
+
 def extract_rich_article(html: str, source_url: str) -> RichArticle:
     parser = _GptersArticleSanitizer(source_url)
     parser.feed(html)
@@ -146,7 +245,11 @@ def extract_rich_article(html: str, source_url: str) -> RichArticle:
     content = ''.join(parser.parts).strip()
     if not content:
         raise ValueError('gpters detail article was empty')
-    return RichArticle(html=content, image_count=parser.image_count)
+    return RichArticle(
+        html=content,
+        image_count=parser.image_count,
+        comments=_extract_source_comments(html, source_url),
+    )
 
 
 def fetch_rich_article(source_url: str, *, user_agent: str, timeout: int = 20) -> RichArticle:

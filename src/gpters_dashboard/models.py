@@ -43,6 +43,15 @@ class CasePost:
 
 
 @dataclass(slots=True)
+class LocalComment:
+    case_post_id: int
+    author_name: str
+    content: str
+    created_at: str
+    id: int | None = None
+
+
+@dataclass(slots=True)
 class SyncRun:
     source_url: str
     target_cohort: str

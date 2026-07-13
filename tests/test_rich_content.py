@@ -28,6 +28,13 @@ class RichContentTest(unittest.TestCase):
         self.assertNotIn('<script', article.html)
         self.assertNotIn('javascript:', article.html)
         self.assertNotIn('unrelated.png', article.html)
+        self.assertEqual(len(article.comments), 2)
+        self.assertEqual(article.comments[0].author_name, '김테스터')
+        self.assertEqual(article.comments[0].created_at, '2026.06.19. 오전 5:01')
+        self.assertEqual(article.comments[0].avatar_url, 'https://tribe-s3-production.imgix.net/avatar-one')
+        self.assertEqual(article.comments[0].content, '첫 번째 원본 댓글입니다.\n\n두 번째 문단입니다.')
+        self.assertEqual(article.comments[1].author_name, 'Giacomo')
+        self.assertEqual(article.comments[1].content, '두 번째 원본 댓글입니다.')
 
     def test_rejects_pages_without_gpters_prose_article(self):
         with self.assertRaises(ValueError):

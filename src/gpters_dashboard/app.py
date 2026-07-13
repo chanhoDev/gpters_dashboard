@@ -104,11 +104,36 @@ class DashboardHTTPRequestHandler(BaseHTTPRequestHandler):
                 offset=int(query.get('offset', ['0'])[0]),
             )
             cohort = query.get('cohort', [None])[0] or '22기'
+            local_counts = self.context.repository.local_comment_counts([item.id for item in items if item.id is not None])
+            serialized_items = []
+            for item in items:
+                payload = serialize_case_post(item, cohort=cohort)
+                local_count = local_counts.get(item.id or -1, 0)
+                source_count = int(payload.get('source_comment_count') or 0)
+                payload['local_comment_count'] = local_count
+                payload['comment_count'] = source_count + local_count
+                serialized_items.append(payload)
             self._send_json({
-                'items': [serialize_case_post(item, cohort=cohort) for item in items],
+                'items': serialized_items,
                 'count': len(items),
                 'total': self.context.repository.count_cases(query.get('cohort', [None])[0]),
             })
+            return
+        if path.startswith('/api/posts/') and path.endswith('/comments'):
+            parts = path.strip('/').split('/')
+            if len(parts) != 4:
+                self._send_json({'error': 'invalid comments path'}, status=400)
+                return
+            try:
+                case_id = int(parts[2])
+            except ValueError:
+                self._send_json({'error': 'invalid id'}, status=400)
+                return
+            if not self.context.repository.get_case(case_id):
+                self._send_json({'error': 'not found'}, status=404)
+                return
+            comments = self.context.repository.list_local_comments(case_id)
+            self._send_json({'items': [asdict(comment) for comment in comments], 'count': len(comments)})
             return
         if path.startswith('/api/posts/') and path.endswith('/rich'):
             parts = path.strip('/').split('/')
@@ -145,6 +170,8 @@ class DashboardHTTPRequestHandler(BaseHTTPRequestHandler):
                 'contentHtml': article.html,
                 'imageCount': article.image_count,
                 'sourceUrl': case.source_url,
+                'sourceCommentCount': max(int(case.raw_metadata.get('repliesCount') or 0), len(article.comments)),
+                'sourceComments': [asdict(comment) for comment in article.comments],
             }
             if len(self.context.rich_article_cache) >= 128:
                 self.context.rich_article_cache.pop(next(iter(self.context.rich_article_cache)))
@@ -161,7 +188,11 @@ class DashboardHTTPRequestHandler(BaseHTTPRequestHandler):
             if not case:
                 self._send_json({'error': 'not found'}, status=404)
                 return
-            self._send_json(serialize_case_post(case, cohort=case.cohort))
+            payload = serialize_case_post(case, cohort=case.cohort)
+            local_count = self.context.repository.local_comment_counts([case_id]).get(case_id, 0)
+            payload['local_comment_count'] = local_count
+            payload['comment_count'] = int(payload.get('source_comment_count') or 0) + local_count
+            self._send_json(payload)
             return
         if path == '/api/sync/runs':
             self._send_json({'items': [asdict(run) for run in self.context.repository.list_sync_runs()]})
@@ -170,13 +201,44 @@ class DashboardHTTPRequestHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
-        if parsed.path != '/api/sync':
-            self._send_json({'error': 'not found'}, status=404)
-            return
+        path = parsed.path
         try:
             body = self._read_json_body()
         except json.JSONDecodeError:
             self._send_json({'error': 'invalid json'}, status=400)
+            return
+
+        if path.startswith('/api/posts/') and path.endswith('/comments'):
+            parts = path.strip('/').split('/')
+            if len(parts) != 4:
+                self._send_json({'error': 'invalid comments path'}, status=400)
+                return
+            try:
+                case_id = int(parts[2])
+            except ValueError:
+                self._send_json({'error': 'invalid id'}, status=400)
+                return
+            if not self.context.repository.get_case(case_id):
+                self._send_json({'error': 'not found'}, status=404)
+                return
+            author_name = str(body.get('authorName') or body.get('author_name') or '게스트').strip()
+            content = str(body.get('content') or '').replace('\x00', '').strip()
+            if not author_name or len(author_name) > 40:
+                self._send_json({'error': 'authorName must be between 1 and 40 characters'}, status=400)
+                return
+            if not content or len(content) > 2000:
+                self._send_json({'error': 'content must be between 1 and 2000 characters'}, status=400)
+                return
+            comment = self.context.repository.add_local_comment(
+                case_id,
+                author_name=author_name,
+                content=content,
+            )
+            self._send_json(asdict(comment), status=201)
+            return
+
+        if path != '/api/sync':
+            self._send_json({'error': 'not found'}, status=404)
             return
         source_url = body.get('sourceUrl') or body.get('source_url')
         if not source_url:

@@ -37,6 +37,34 @@ class StorageTest(unittest.TestCase):
             self.assertEqual(len(repo.list_cases(query='홍길동', cohort='22기', from_date='2026-06-01', to_date='2026-06-30')), 1)
             self.assertEqual(len(repo.list_cases(query='없는단어', cohort='22기')), 0)
 
+    def test_comment_roundtrip_and_counts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = CaseRepository(Path(tmp) / 'cases.sqlite3')
+            repo.upsert(CasePost(
+                source_url='https://gpters.example/gpters/posts/commented',
+                source_id='commented',
+                cohort='22기',
+                title='댓글 테스트 글',
+                author_name='작성자',
+                published_at='2026-06-01T09:00:00+09:00',
+                summary='요약',
+                content='본문',
+                tags=['22기 테스트'],
+                thumbnail_url=None,
+                fetched_at='2026-06-01T10:00:00+09:00',
+                content_hash='comment-hash',
+                raw_metadata={'repliesCount': 2},
+            ))
+            case = repo.list_cases()[0]
+
+            first = repo.add_local_comment(case.id, author_name='리남', content='첫 댓글입니다.')
+            second = repo.add_local_comment(case.id, author_name='리남', content='두 번째 댓글입니다.')
+
+            self.assertIsNotNone(first.id)
+            self.assertEqual(second.content, '두 번째 댓글입니다.')
+            self.assertEqual([comment.content for comment in repo.list_local_comments(case.id)], ['첫 댓글입니다.', '두 번째 댓글입니다.'])
+            self.assertEqual(repo.local_comment_counts([case.id]), {case.id: 2})
+
     def test_sync_run_roundtrip(self):
         with tempfile.TemporaryDirectory() as tmp:
             db_path = Path(tmp) / 'cases.sqlite3'

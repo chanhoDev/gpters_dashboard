@@ -57,6 +57,23 @@ function formatDisplayDate(value) {
   }).format(parsed);
 }
 
+function formatCommentDate(value) {
+  if (!value) return '';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return String(value);
+  return new Intl.DateTimeFormat('ko-KR', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(parsed);
+}
+
+function multilineHtml(value) {
+  return escapeHtml(value).replaceAll('\n', '<br>');
+}
+
 function highlight(text, terms) {
   const source = String(text ?? '');
   if (!terms.length) return escapeHtml(source);
@@ -215,7 +232,12 @@ function renderList() {
               </span>
             </span>
             <span class="archive-meta archive-author">${highlight(item.author_name || '작성자 미상', terms)}</span>
-            <span class="archive-meta archive-date">${escapeHtml(formatDisplayDate(item.published_at || item.fetched_at))}</span>
+            <span class="archive-meta archive-date">
+              <span>${escapeHtml(formatDisplayDate(item.published_at || item.fetched_at))}</span>
+              <span class="comment-count" data-count="${Number(item.comment_count || 0)}" title="댓글 ${Number(item.comment_count || 0)}개">
+                <span class="material-symbols-outlined">chat_bubble</span>${Number(item.comment_count || 0)}
+              </span>
+            </span>
           </button>
         `).join('')}
       </div>
@@ -241,6 +263,101 @@ function renderList() {
     state.selectedId = flatItems[0].id;
   }
   renderDetail(flatItems.find((item) => item.id === state.selectedId));
+}
+
+function renderCommentCard(comment, kind) {
+  const author = comment.author_name || '게스트';
+  const avatar = comment.avatar_url
+    ? `<img src="${escapeHtml(comment.avatar_url)}" alt="${escapeHtml(author)}" loading="lazy" />`
+    : `<span>${escapeHtml(author.slice(0, 1).toUpperCase())}</span>`;
+  return `
+    <article class="comment-card ${kind}">
+      <div class="comment-avatar">${avatar}</div>
+      <div class="comment-body">
+        <div class="comment-head">
+          <strong>${escapeHtml(author)}</strong>
+          <span class="comment-kind">${kind === 'source' ? 'GPTers 원본' : '대시보드'}</span>
+          <time>${escapeHtml(formatCommentDate(comment.created_at))}</time>
+        </div>
+        <p>${multilineHtml(comment.content || '')}</p>
+      </div>
+    </article>
+  `;
+}
+
+function renderComments(item, richState) {
+  const sourceComments = richState?.sourceComments || [];
+  const localComments = richState?.localComments || [];
+  const sourceCount = Number(richState?.sourceCommentCount ?? item.source_comment_count ?? sourceComments.length);
+  const totalCount = sourceCount + localComments.length;
+  let savedAuthor = '게스트';
+  try {
+    savedAuthor = localStorage.getItem('gpters-comment-author') || '게스트';
+  } catch (_) {}
+  const cards = [
+    ...sourceComments.map((comment) => renderCommentCard(comment, 'source')),
+    ...localComments.map((comment) => renderCommentCard(comment, 'local')),
+  ].join('');
+  const remaining = Math.max(0, sourceCount - sourceComments.length);
+  return `
+    <section class="comments-section" aria-label="댓글">
+      <div class="comments-heading">
+        <div>
+          <p class="eyebrow">DISCUSSION</p>
+          <h4>댓글 <span>${totalCount}</span></h4>
+        </div>
+        <span>원본 ${sourceCount} · 대시보드 ${localComments.length}</span>
+      </div>
+      <div class="comments-list">
+        ${cards || '<p class="comments-empty">아직 댓글이 없습니다. 첫 댓글을 남겨보세요.</p>'}
+        ${remaining ? `<a class="more-source-comments" href="${escapeHtml(item.source_url)}" target="_blank" rel="noreferrer">GPTers에서 댓글 ${remaining}개 더 보기</a>` : ''}
+      </div>
+      <form id="comment-form" class="comment-form">
+        <div class="comment-form-head">
+          <label>작성자<input id="comment-author" name="authorName" maxlength="40" value="${escapeHtml(savedAuthor)}" required /></label>
+          <span>이 대시보드에 저장됩니다.</span>
+        </div>
+        <label class="comment-content-label">댓글<textarea id="comment-content" name="content" maxlength="2000" rows="4" placeholder="이 사례글에 대한 생각을 남겨보세요." required></textarea></label>
+        <div class="comment-form-actions">
+          <p id="comment-status" role="status" aria-live="polite">GPTers 원문에는 게시되지 않는 대시보드 전용 댓글입니다.</p>
+          <button type="submit">댓글 등록</button>
+        </div>
+      </form>
+    </section>
+  `;
+}
+
+function bindCommentForm(item, richState) {
+  const form = document.getElementById('comment-form');
+  if (!form) return;
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const authorInput = document.getElementById('comment-author');
+    const contentInput = document.getElementById('comment-content');
+    const status = document.getElementById('comment-status');
+    const submitButton = form.querySelector('button[type="submit"]');
+    const authorName = authorInput.value.trim();
+    const content = contentInput.value.trim();
+    if (!content) return;
+    submitButton.disabled = true;
+    status.textContent = '댓글을 등록하는 중입니다...';
+    try {
+      await api(`/api/posts/${item.id}/comments`, {
+        method: 'POST',
+        body: JSON.stringify({ authorName, content }),
+      });
+      try { localStorage.setItem('gpters-comment-author', authorName); } catch (_) {}
+      const localPayload = await api(`/api/posts/${item.id}/comments`);
+      const nextRichState = { ...richState, localComments: localPayload.items || [] };
+      item.local_comment_count = nextRichState.localComments.length;
+      item.comment_count = Number(nextRichState.sourceCommentCount ?? item.source_comment_count ?? 0) + item.local_comment_count;
+      renderList();
+      renderDetail(item, nextRichState);
+    } catch (error) {
+      status.textContent = `등록 실패: ${error.message}`;
+      submitButton.disabled = false;
+    }
+  });
 }
 
 function renderDetail(item, richState = null) {
@@ -270,6 +387,7 @@ function renderDetail(item, richState = null) {
       <pre class="article-fallback">${articleText ? highlight(articleText, terms) : '원문 내용이 없습니다.'}</pre>
     `;
   }
+  const commentsSection = richState && !richState.loading ? renderComments(item, richState) : '';
   els.detailView.innerHTML = `
     <div class="detail-source">원문</div>
     <h3>${highlight(item.title, terms)}</h3>
@@ -277,7 +395,9 @@ function renderDetail(item, richState = null) {
     <div class="post-tags">${(item.tags || []).map((tag) => `<span class="tag">${highlight(tag, terms)}</span>`).join('')}</div>
     ${articleBody}
     <p class="detail-meta detail-original-link">원문: <a href="${escapeHtml(item.source_url)}" target="_blank" rel="noreferrer">${escapeHtml(item.source_url)}</a></p>
+    ${commentsSection}
   `;
+  if (commentsSection) bindCommentForm(item, richState);
 }
 
 function renderRuns() {
@@ -311,12 +431,19 @@ async function openInspector(item) {
   renderDetail(item, { loading: true });
   updateInspectorModal();
   try {
-    const richArticle = await api(`/api/posts/${item.id}/rich`);
+    const [richResult, localResult] = await Promise.allSettled([
+      api(`/api/posts/${item.id}/rich`),
+      api(`/api/posts/${item.id}/comments`),
+    ]);
     if (requestId !== state.richRequestId || !state.inspectorOpen || state.selectedId !== item.id) return;
+    const richArticle = richResult.status === 'fulfilled'
+      ? richResult.value
+      : { error: richResult.reason?.message || '원문을 불러오지 못했습니다.' };
+    richArticle.localComments = localResult.status === 'fulfilled' ? (localResult.value.items || []) : [];
     renderDetail(item, richArticle);
   } catch (error) {
     if (requestId !== state.richRequestId || !state.inspectorOpen || state.selectedId !== item.id) return;
-    renderDetail(item, { error: error.message });
+    renderDetail(item, { error: error.message, localComments: [] });
   }
 }
 
