@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from .models import CasePost, LocalComment, SyncRun
 
@@ -72,8 +73,17 @@ class CaseRepository:
         connection.row_factory = sqlite3.Row
         return connection
 
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
+        connection = self._connect()
+        try:
+            with connection:
+                yield connection
+        finally:
+            connection.close()
+
     def _init_schema(self) -> None:
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.executescript(SCHEMA)
 
     @staticmethod
@@ -128,7 +138,7 @@ class CaseRepository:
 
     def upsert(self, post: CasePost) -> bool:
         created = False
-        with self._connect() as connection:
+        with self._connection() as connection:
             row = connection.execute("SELECT id FROM case_posts WHERE source_url = ?", (post.source_url,)).fetchone()
             created = row is None
             connection.execute(
@@ -235,7 +245,7 @@ class CaseRepository:
         offset: int = 0,
         sort: str = "recent",
     ) -> list[CasePost]:
-        with self._connect() as connection:
+        with self._connection() as connection:
             rows = connection.execute("SELECT * FROM case_posts WHERE 1 = 1" + (" AND cohort = ?" if cohort else "") + " ORDER BY COALESCE(published_at, fetched_at) DESC, id DESC", ([cohort] if cohort else [])).fetchall()
 
         terms = self._normalize_terms(query) if query else []
@@ -259,9 +269,29 @@ class CaseRepository:
         return items[offset:offset + limit]
 
     def get_case(self, case_id: int) -> CasePost | None:
-        with self._connect() as connection:
+        with self._connection() as connection:
             row = connection.execute("SELECT * FROM case_posts WHERE id = ?", (case_id,)).fetchone()
         return self._row_to_case(row) if row else None
+
+    def get_case_by_source_url(self, source_url: str) -> CasePost | None:
+        with self._connection() as connection:
+            row = connection.execute("SELECT * FROM case_posts WHERE source_url = ?", (source_url,)).fetchone()
+        return self._row_to_case(row) if row else None
+
+    def get_cases_by_source_urls(self, source_urls: list[str]) -> dict[str, CasePost]:
+        urls = list(dict.fromkeys(url for url in source_urls if url))
+        if not urls:
+            return {}
+        placeholders = ",".join("?" for _ in urls)
+        connection = self._connect()
+        try:
+            rows = connection.execute(
+                f"SELECT * FROM case_posts WHERE source_url IN ({placeholders})",
+                urls,
+            ).fetchall()
+        finally:
+            connection.close()
+        return {row["source_url"]: self._row_to_case(row) for row in rows}
 
     def count_cases(self, cohort: str | None = None) -> int:
         sql = "SELECT COUNT(*) AS count FROM case_posts"
@@ -269,13 +299,13 @@ class CaseRepository:
         if cohort:
             sql += " WHERE cohort = ?"
             params.append(cohort)
-        with self._connect() as connection:
+        with self._connection() as connection:
             row = connection.execute(sql, params).fetchone()
         return int(row["count"] if row else 0)
 
     def add_local_comment(self, case_post_id: int, *, author_name: str, content: str) -> LocalComment:
         created_at = datetime.now(timezone.utc).astimezone().isoformat()
-        with self._connect() as connection:
+        with self._connection() as connection:
             exists = connection.execute("SELECT 1 FROM case_posts WHERE id = ?", (case_post_id,)).fetchone()
             if not exists:
                 raise ValueError("case post not found")
@@ -289,7 +319,7 @@ class CaseRepository:
         return self._row_to_local_comment(row)
 
     def list_local_comments(self, case_post_id: int) -> list[LocalComment]:
-        with self._connect() as connection:
+        with self._connection() as connection:
             rows = connection.execute(
                 "SELECT * FROM local_comments WHERE case_post_id = ? ORDER BY id ASC",
                 (case_post_id,),
@@ -301,7 +331,7 @@ class CaseRepository:
         if not ids:
             return {}
         placeholders = ",".join("?" for _ in ids)
-        with self._connect() as connection:
+        with self._connection() as connection:
             rows = connection.execute(
                 f"SELECT case_post_id, COUNT(*) AS count FROM local_comments WHERE case_post_id IN ({placeholders}) GROUP BY case_post_id",
                 ids,
@@ -309,7 +339,7 @@ class CaseRepository:
         return {int(row["case_post_id"]): int(row["count"]) for row in rows}
 
     def record_sync_run(self, run: SyncRun) -> SyncRun:
-        with self._connect() as connection:
+        with self._connection() as connection:
             cursor = connection.execute(
                 """
                 INSERT INTO sync_runs (
@@ -335,11 +365,11 @@ class CaseRepository:
         return run
 
     def latest_sync_run(self) -> SyncRun | None:
-        with self._connect() as connection:
+        with self._connection() as connection:
             row = connection.execute("SELECT * FROM sync_runs ORDER BY id DESC LIMIT 1").fetchone()
         return self._row_to_sync_run(row) if row else None
 
     def list_sync_runs(self, limit: int = 20) -> list[SyncRun]:
-        with self._connect() as connection:
+        with self._connection() as connection:
             rows = connection.execute("SELECT * FROM sync_runs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         return [self._row_to_sync_run(row) for row in rows]

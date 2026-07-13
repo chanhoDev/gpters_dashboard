@@ -4,6 +4,7 @@
 - [ADR 0002: Crawler contract and dashboard boundaries](adr/0002-crawler-contract-and-dashboard-boundaries.md)
 - [ADR 0003: Render GPters rich articles on demand](adr/0003-rich-article-rendering.md)
 - [ADR 0004: Combine source comments with local dashboard discussion](adr/0004-source-and-local-comments.md)
+- [ADR 0005: Incremental synchronization outside the request path](adr/0005-incremental-background-sync.md)
 
 ## Common modification patterns
 - Parser changes require fixture updates and a service smoke test.

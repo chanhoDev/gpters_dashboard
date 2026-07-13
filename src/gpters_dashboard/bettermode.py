@@ -114,7 +114,15 @@ query Search($query:String!, $limit:Int!, $filters:FiltersInput, $searchConfig:S
 """.strip()
 
 
-def crawl_ai_study_22_posts(source_url: str, html: str, repository: CaseRepository, target_cohort: str = "22기") -> SyncResult:
+def crawl_ai_study_22_posts(
+    source_url: str,
+    html: str,
+    repository: CaseRepository,
+    target_cohort: str = "22기",
+    *,
+    incremental: bool = True,
+    max_pages: int = 5,
+) -> SyncResult:
     access_token = extract_access_token(html)
     tag_ids = extract_ai_study_22_tag_ids(html)
     after: str | None = None
@@ -128,6 +136,9 @@ def crawl_ai_study_22_posts(source_url: str, html: str, repository: CaseReposito
     started_at = _now_iso()
     status = "success"
     message: str | None = None
+    pages_checked = 0
+    max_pages = max(1, max_pages)
+    incremental_active = incremental and repository.count_cases(target_cohort) > 0
 
     filters = {
         "operator": "And",
@@ -151,7 +162,7 @@ def crawl_ai_study_22_posts(source_url: str, html: str, repository: CaseReposito
     }
 
     try:
-        while True:
+        while pages_checked < max_pages:
             data = _graphql_request(
                 access_token,
                 SEARCH_POSTS_QUERY,
@@ -163,9 +174,13 @@ def crawl_ai_study_22_posts(source_url: str, html: str, repository: CaseReposito
                     "after": after,
                 },
             )
+            pages_checked += 1
             result = data["searchPosts"]
             nodes = result.get("nodes") or []
             discovered_count += len(nodes)
+            page_changed = False
+            page_urls = [node.get("url") or node.get("relativeUrl") for node in nodes]
+            existing_by_url = repository.get_cases_by_source_urls([url for url in page_urls if url])
             for node in nodes:
                 url = node.get("url") or node.get("relativeUrl")
                 if not url or url in seen:
@@ -174,11 +189,23 @@ def crawl_ai_study_22_posts(source_url: str, html: str, repository: CaseReposito
                 title = node.get("title") or ""
                 published_at = node.get("publishedAt")
                 text_content = node.get("textContent") or ""
-                author = None
                 created_by = node.get("createdBy") or {}
                 member = created_by.get("member") or {}
                 author = member.get("name") or member.get("username")
                 tags = [tag.get("title") for tag in (node.get("tags") or []) if tag.get("title")]
+                replies_count = int(node.get("repliesCount") or 0)
+                content_hash = _content_hash(url, title, published_at or "", text_content)
+                existing = existing_by_url.get(url)
+                unchanged = (
+                    existing is not None
+                    and existing.content_hash == content_hash
+                    and int(existing.raw_metadata.get("repliesCount") or 0) == replies_count
+                )
+                if incremental_active and unchanged:
+                    skipped_count += 1
+                    continue
+
+                page_changed = True
                 post = CasePost(
                     source_url=url,
                     source_id=node.get("id"),
@@ -191,13 +218,13 @@ def crawl_ai_study_22_posts(source_url: str, html: str, repository: CaseReposito
                     tags=tags or [target_cohort],
                     thumbnail_url=None,
                     fetched_at=_now_iso(),
-                    content_hash=_content_hash(url, title, published_at or "", text_content),
+                    content_hash=content_hash,
                     status="active",
                     raw_metadata={
                         "slug": node.get("slug"),
                         "relativeUrl": node.get("relativeUrl"),
                         "tagIds": node.get("tagIds") or [],
-                        "repliesCount": int(node.get("repliesCount") or 0),
+                        "repliesCount": replies_count,
                     },
                 )
                 created = repository.upsert(post)
@@ -206,13 +233,20 @@ def crawl_ai_study_22_posts(source_url: str, html: str, repository: CaseReposito
                 else:
                     updated_count += 1
                 details.append({"url": url, "title": title, "saved": created})
+
+            if incremental_active and not page_changed:
+                break
             page_info = result.get("pageInfo") or {}
             if not page_info.get("hasNextPage"):
                 break
             after = page_info.get("endCursor")
             if not after:
                 break
-        message = f"discovered={discovered_count}, saved={saved_count}, updated={updated_count}, skipped={skipped_count}, failed={failed_count}"
+        mode = "incremental" if incremental_active else "full"
+        message = (
+            f"mode={mode}, pages_checked={pages_checked}, discovered={discovered_count}, "
+            f"saved={saved_count}, updated={updated_count}, skipped={skipped_count}, failed={failed_count}"
+        )
     except Exception as exc:
         status = "failed"
         failed_count += 1

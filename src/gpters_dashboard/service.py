@@ -158,10 +158,24 @@ class SyncManager:
     user_agent: str = "gpters-case-dashboard/0.1"
     timeout: int = 20
 
-    def run(self, source_url: str, target_cohort: str = "22기", max_pages: int = 5) -> SyncResult:
+    def run(
+        self,
+        source_url: str,
+        target_cohort: str = "22기",
+        max_pages: int = 5,
+        *,
+        incremental: bool = True,
+    ) -> SyncResult:
         if "gpters.org/ai-study-post" in source_url:
             html = HttpFetcher(user_agent=self.user_agent, timeout=self.timeout).fetch(source_url)
-            return crawl_ai_study_22_posts(source_url, html, self.repository, target_cohort=target_cohort)
+            return crawl_ai_study_22_posts(
+                source_url,
+                html,
+                self.repository,
+                target_cohort=target_cohort,
+                incremental=incremental,
+                max_pages=max_pages,
+            )
         service = CrawlService(
             repository=self.repository,
             fetcher=HttpFetcher(user_agent=self.user_agent, timeout=self.timeout),

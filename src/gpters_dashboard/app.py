@@ -246,8 +246,14 @@ class DashboardHTTPRequestHandler(BaseHTTPRequestHandler):
             return
         target_cohort = body.get('targetCohort') or body.get('target_cohort') or '22기'
         max_pages = int(body.get('maxPages') or body.get('max_pages') or 5)
+        full = bool(body.get('full', False))
         manager = SyncManager(self.context.repository, user_agent=self.context.user_agent, timeout=self.context.timeout)
-        result = manager.run(source_url=source_url, target_cohort=target_cohort, max_pages=max_pages)
+        result = manager.run(
+            source_url=source_url,
+            target_cohort=target_cohort,
+            max_pages=max_pages,
+            incremental=not full,
+        )
         self._send_json({
             'discoveredCount': result.discovered_count,
             'savedCount': result.saved_count,

@@ -15,12 +15,26 @@ https://www.gpters.org/ai-study-post
 ```
 
 ## Crawl workflow
+The default command is incremental. It checks the newest page first and stops at the first page containing no new or changed records.
+
 ```bash
 ./.venv/bin/python -m gpters_dashboard sync \
   --db data/gpters.sqlite3 \
   --source-url https://www.gpters.org/ai-study-post \
   --cohort 22기
 ```
+
+Force a complete audit crawl when needed:
+
+```bash
+./.venv/bin/python -m gpters_dashboard sync \
+  --db data/gpters.sqlite3 \
+  --source-url https://www.gpters.org/ai-study-post \
+  --cohort 22기 \
+  --full
+```
+
+The scheduler entry point is `scripts/incremental_sync.sh`. It prints nothing when there are no changes, so scheduled checks do not generate messages or database writes.
 
 ## Serve the dashboard
 ```bash

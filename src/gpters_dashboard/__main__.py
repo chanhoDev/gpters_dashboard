@@ -22,6 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
     sync.add_argument('--source-url', required=True)
     sync.add_argument('--cohort', default='22기')
     sync.add_argument('--max-pages', type=int, default=5)
+    sync.add_argument('--full', action='store_true', help='Force a complete crawl instead of stopping at the first unchanged page')
     sync.add_argument('--timeout', type=int, default=20)
     sync.add_argument('--user-agent', default='gpters-case-dashboard/0.1')
 
@@ -51,7 +52,12 @@ def cmd_init_db(args: argparse.Namespace) -> int:
 def cmd_sync(args: argparse.Namespace) -> int:
     repo = CaseRepository(Path(args.db))
     manager = SyncManager(repo, user_agent=args.user_agent, timeout=args.timeout)
-    result = manager.run(source_url=args.source_url, target_cohort=args.cohort, max_pages=args.max_pages)
+    result = manager.run(
+        source_url=args.source_url,
+        target_cohort=args.cohort,
+        max_pages=args.max_pages,
+        incremental=not args.full,
+    )
     print(json.dumps({
         'discovered_count': result.discovered_count,
         'saved_count': result.saved_count,
@@ -60,8 +66,9 @@ def cmd_sync(args: argparse.Namespace) -> int:
         'updated_count': result.updated_count,
         'run_id': result.run.id,
         'status': result.run.status,
+        'message': result.run.message,
     }, ensure_ascii=False, indent=2))
-    return 0
+    return 0 if result.run.status == 'success' else 1
 
 
 def cmd_discover_source(args: argparse.Namespace) -> int:

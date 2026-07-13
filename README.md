@@ -8,6 +8,8 @@ gpters 사이트의 22기 사례글을 수집해서 한 화면에서 검색/필�
 - list view: 22기 사례글을 카테고리별로 묶고 한줄 요약으로 보여줌
 - evals: fixture 기반 스모크 체크와 반복 가능한 검증
 - source tuning: `discover-source` 로 후보 URL을 빠르게 찾음
+- incremental sync: 최신 페이지부터 확인하고 변경이 없는 페이지에서 즉시 중단
+- background refresh: 15분 주기 스크립트가 새 글·변경 글이 있을 때만 DB를 갱신
 
 ## Project layout
 - `src/gpters_dashboard/` — parser, storage, sync service, HTTP server
