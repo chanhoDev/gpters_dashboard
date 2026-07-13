@@ -13,6 +13,7 @@ from .models import CasePost, SyncResult, SyncRun
 from .storage import CaseRepository
 
 GRAPHQL_URL = "https://api.bettermode.com/graphql"
+AI_STUDY_POST_TYPE_ID = "KLxSodedLeDUiTj"
 AI_STUDY_22_TAG_IDS = [
     "U75xEqBZCVvo5hTI9VK0G",
     "yPqj5KsdkqRsyD6gxInTe",
@@ -91,9 +92,10 @@ def _graphql_request(access_token: str, query: str, variables: dict[str, Any]) -
     return payload["data"]
 
 
-SEARCH_POSTS_QUERY = """
-query Search($query:String!, $limit:Int!, $filters:FiltersInput, $searchConfig:SearchConfigInput, $after:String){
-  searchPosts(query:$query, limit:$limit, filters:$filters, searchConfig:$searchConfig, after:$after){
+GET_POSTS_QUERY = """
+query GetPosts($after:String, $filterBy:[PostListFilterByInput!], $limit:Int!, $orderByString:String, $postTypeIds:[String!], $reverse:Boolean){
+  posts(after:$after, filterBy:$filterBy, limit:$limit, orderByString:$orderByString, postTypeIds:$postTypeIds, reverse:$reverse){
+    totalCount
     pageInfo{hasNextPage endCursor}
     nodes{
       id
@@ -125,127 +127,148 @@ def crawl_ai_study_22_posts(
 ) -> SyncResult:
     access_token = extract_access_token(html)
     tag_ids = extract_ai_study_22_tag_ids(html)
-    after: str | None = None
     discovered_count = 0
     saved_count = 0
     updated_count = 0
     skipped_count = 0
     failed_count = 0
+    removed_count = 0
     details: list[dict[str, Any]] = []
-    seen: set[str] = set()
+    discovered_urls: set[str] = set()
+    evaluated_urls: set[str] = set()
+    changed_urls: set[str] = set()
+    skipped_urls: set[str] = set()
     started_at = _now_iso()
     status = "success"
     message: str | None = None
     pages_checked = 0
+    tags_checked = 0
     max_pages = max(1, max_pages)
     incremental_active = incremental and repository.count_cases(target_cohort) > 0
-
-    filters = {
-        "operator": "And",
-        "groupFilters": [
-            {
-                "operator": "Or",
-                "matchFilters": [
-                    {"key": "tagIds", "any": [json.dumps(tag_id) for tag_id in tag_ids]},
-                ],
-            }
-        ],
-    }
-    search_config = {
-        "fullTextEnabled": True,
-        "fusionKind": "rrf",
-        "fusionScoreThreshold": 0.0,
-        "vectorEmbedEnabled": False,
-        "vectorEmbedScoreThreshold": 0.0,
-        "vectorTextEnabled": False,
-        "vectorTextScoreThreshold": 0.0,
-    }
+    full_scan_complete = True
 
     try:
-        while pages_checked < max_pages:
-            data = _graphql_request(
-                access_token,
-                SEARCH_POSTS_QUERY,
-                {
-                    "query": "AI스터디",
-                    "limit": 50,
-                    "filters": filters,
-                    "searchConfig": search_config,
-                    "after": after,
-                },
-            )
-            pages_checked += 1
-            result = data["searchPosts"]
-            nodes = result.get("nodes") or []
-            discovered_count += len(nodes)
-            page_changed = False
-            page_urls = [node.get("url") or node.get("relativeUrl") for node in nodes]
-            existing_by_url = repository.get_cases_by_source_urls([url for url in page_urls if url])
-            for node in nodes:
-                url = node.get("url") or node.get("relativeUrl")
-                if not url or url in seen:
-                    continue
-                seen.add(url)
-                title = node.get("title") or ""
-                published_at = node.get("publishedAt")
-                text_content = node.get("textContent") or ""
-                created_by = node.get("createdBy") or {}
-                member = created_by.get("member") or {}
-                author = member.get("name") or member.get("username")
-                tags = [tag.get("title") for tag in (node.get("tags") or []) if tag.get("title")]
-                replies_count = int(node.get("repliesCount") or 0)
-                content_hash = _content_hash(url, title, published_at or "", text_content)
-                existing = existing_by_url.get(url)
-                unchanged = (
-                    existing is not None
-                    and existing.content_hash == content_hash
-                    and int(existing.raw_metadata.get("repliesCount") or 0) == replies_count
-                )
-                if incremental_active and unchanged:
-                    skipped_count += 1
-                    continue
-
-                page_changed = True
-                post = CasePost(
-                    source_url=url,
-                    source_id=node.get("id"),
-                    cohort=target_cohort,
-                    title=title,
-                    author_name=author,
-                    published_at=published_at,
-                    summary=text_content[:240] if text_content else None,
-                    content=text_content,
-                    tags=tags or [target_cohort],
-                    thumbnail_url=None,
-                    fetched_at=_now_iso(),
-                    content_hash=content_hash,
-                    status="active",
-                    raw_metadata={
-                        "slug": node.get("slug"),
-                        "relativeUrl": node.get("relativeUrl"),
-                        "tagIds": node.get("tagIds") or [],
-                        "repliesCount": replies_count,
+        for tag_id in tag_ids:
+            tags_checked += 1
+            after: str | None = None
+            tag_pages = 0
+            tag_complete = False
+            while tag_pages < max_pages:
+                data = _graphql_request(
+                    access_token,
+                    GET_POSTS_QUERY,
+                    {
+                        "after": after,
+                        "filterBy": [
+                            {
+                                "keyString": "tagIds",
+                                "operator": "contains",
+                                "value": json.dumps(tag_id),
+                            }
+                        ],
+                        "limit": 50,
+                        "orderByString": "publishedAt",
+                        "postTypeIds": [AI_STUDY_POST_TYPE_ID],
+                        "reverse": True,
                     },
                 )
-                created = repository.upsert(post)
-                if created:
-                    saved_count += 1
-                else:
-                    updated_count += 1
-                details.append({"url": url, "title": title, "saved": created})
+                pages_checked += 1
+                tag_pages += 1
+                result = data["posts"]
+                nodes = result.get("nodes") or []
+                page_changed = False
+                page_urls = [node.get("url") or node.get("relativeUrl") for node in nodes]
+                existing_by_url = repository.get_cases_by_source_urls([url for url in page_urls if url])
 
-            if incremental_active and not page_changed:
-                break
-            page_info = result.get("pageInfo") or {}
-            if not page_info.get("hasNextPage"):
-                break
-            after = page_info.get("endCursor")
-            if not after:
-                break
+                for node in nodes:
+                    url = node.get("url") or node.get("relativeUrl")
+                    if not url:
+                        continue
+                    if url not in discovered_urls:
+                        discovered_urls.add(url)
+                        discovered_count += 1
+                    if url in evaluated_urls:
+                        if url in changed_urls:
+                            page_changed = True
+                        continue
+                    evaluated_urls.add(url)
+
+                    title = node.get("title") or ""
+                    published_at = node.get("publishedAt")
+                    text_content = node.get("textContent") or ""
+                    created_by = node.get("createdBy") or {}
+                    member = created_by.get("member") or {}
+                    author = member.get("name") or member.get("username")
+                    tags = [tag.get("title") for tag in (node.get("tags") or []) if tag.get("title")]
+                    replies_count = int(node.get("repliesCount") or 0)
+                    content_hash = _content_hash(url, title, published_at or "", text_content)
+                    existing = existing_by_url.get(url)
+                    unchanged = (
+                        existing is not None
+                        and existing.content_hash == content_hash
+                        and int(existing.raw_metadata.get("repliesCount") or 0) == replies_count
+                    )
+                    if incremental_active and unchanged:
+                        if url not in skipped_urls:
+                            skipped_urls.add(url)
+                            skipped_count += 1
+                        continue
+
+                    page_changed = True
+                    changed_urls.add(url)
+                    post = CasePost(
+                        source_url=url,
+                        source_id=node.get("id"),
+                        cohort=target_cohort,
+                        title=title,
+                        author_name=author,
+                        published_at=published_at,
+                        summary=text_content[:240] if text_content else None,
+                        content=text_content,
+                        tags=tags or [target_cohort],
+                        thumbnail_url=None,
+                        fetched_at=_now_iso(),
+                        content_hash=content_hash,
+                        status="active",
+                        raw_metadata={
+                            "slug": node.get("slug"),
+                            "relativeUrl": node.get("relativeUrl"),
+                            "tagIds": node.get("tagIds") or [],
+                            "repliesCount": replies_count,
+                        },
+                    )
+                    created = repository.upsert(post)
+                    if created:
+                        saved_count += 1
+                    else:
+                        updated_count += 1
+                    details.append({"url": url, "title": title, "saved": created})
+
+                if incremental_active and not page_changed:
+                    break
+                page_info = result.get("pageInfo") or {}
+                if not page_info.get("hasNextPage"):
+                    tag_complete = True
+                    break
+                after = page_info.get("endCursor")
+                if not after:
+                    tag_complete = True
+                    break
+
+            if not incremental_active and not tag_complete:
+                full_scan_complete = False
+
+        if not incremental_active and full_scan_complete:
+            removed_count = repository.delete_cases_not_in_urls(target_cohort, discovered_urls)
+            if removed_count:
+                details.append({"removedStalePosts": removed_count})
+
         mode = "incremental" if incremental_active else "full"
         message = (
-            f"mode={mode}, pages_checked={pages_checked}, discovered={discovered_count}, "
-            f"saved={saved_count}, updated={updated_count}, skipped={skipped_count}, failed={failed_count}"
+            f"mode={mode}, tags_checked={tags_checked}, pages_checked={pages_checked}, "
+            f"discovered={discovered_count}, saved={saved_count}, updated={updated_count}, "
+            f"removed={removed_count}, skipped={skipped_count}, failed={failed_count}, "
+            f"full_scan_complete={str(full_scan_complete).lower()}"
         )
     except Exception as exc:
         status = "failed"
@@ -274,4 +297,5 @@ def crawl_ai_study_22_posts(
         updated_count=updated_count,
         run=run,
         details=details,
+        removed_count=removed_count,
     )

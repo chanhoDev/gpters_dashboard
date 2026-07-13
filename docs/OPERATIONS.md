@@ -15,7 +15,7 @@ https://www.gpters.org/ai-study-post
 ```
 
 ## Crawl workflow
-The default command is incremental. It checks the newest page first and stops at the first page containing no new or changed records.
+The default command is incremental. It checks the newest page of each 22기 category tag and stops pagination for that tag at the first page containing no new or changed records.
 
 ```bash
 ./.venv/bin/python -m gpters_dashboard sync \

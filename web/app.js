@@ -1,5 +1,6 @@
 const state = {
   items: [],
+  total: 0,
   runs: [],
   selectedId: null,
   selectedCategory: 'all',
@@ -33,6 +34,7 @@ const els = {
   topFilterButton: document.getElementById('top-filter-button'),
   mobileMenuButton: document.querySelector('.mobile-menu'),
   sideNav: document.querySelector('.side-nav'),
+  loadMoreButton: document.getElementById('load-more-button'),
 };
 
 let debounceTimer = null;
@@ -183,7 +185,7 @@ function renderSummary() {
       <div class="label">${escapeHtml(label)}</div>
     </article>
   `).join('');
-  els.countLabel.textContent = `${cohort} · ${state.items.length}개`;
+  els.countLabel.textContent = `${cohort} · 전체 ${state.total.toLocaleString('ko-KR')}개 · 표시 ${state.items.length.toLocaleString('ko-KR')}개`;
 }
 
 function renderCategoryList() {
@@ -452,18 +454,31 @@ function closeInspector() {
   state.inspectorOpen = false;
   updateInspectorModal();
 }
+function renderLoadMore() {
+  if (!els.loadMoreButton) return;
+  const remaining = Math.max(0, state.total - state.items.length);
+  els.loadMoreButton.hidden = remaining === 0;
+  if (remaining > 0) {
+    const nextCount = Math.min(Number(els.pageSize.value || 100), remaining);
+    els.loadMoreButton.textContent = `다음 ${nextCount.toLocaleString('ko-KR')}개 불러오기 · 남은 ${remaining.toLocaleString('ko-KR')}개`;
+  }
+}
+
 function renderAll() {
   renderSummary();
   renderCategoryList();
   renderList();
   renderRuns();
+  renderLoadMore();
   updateInspectorModal();
 }
 
-async function loadPosts() {
+async function loadPosts({ append = false } = {}) {
   const params = buildQueryParams();
+  if (append) params.set('offset', String(state.items.length));
   const data = await api(`/api/posts?${params.toString()}`);
-  state.items = data.items || [];
+  state.items = append ? [...state.items, ...(data.items || [])] : (data.items || []);
+  state.total = Number(data.total || state.items.length);
 }
 
 async function loadRuns() {
@@ -480,6 +495,17 @@ async function refreshAll() {
     els.syncStatus.textContent = '대기 중';
   } finally {
     state.loading = false;
+  }
+}
+
+async function loadMore() {
+  if (!els.loadMoreButton || state.items.length >= state.total) return;
+  els.loadMoreButton.disabled = true;
+  try {
+    await loadPosts({ append: true });
+    renderAll();
+  } finally {
+    els.loadMoreButton.disabled = false;
   }
 }
 
@@ -548,6 +574,7 @@ els.refreshButton.addEventListener('click', () => refreshAll().catch((error) => 
 els.topRefreshButton?.addEventListener('click', () => refreshAll().catch((error) => { els.syncStatus.textContent = error.message; }));
 els.topFilterButton?.addEventListener('click', openFilterPanel);
 els.mobileMenuButton?.addEventListener('click', () => document.body.classList.toggle('mobile-nav-open'));
+els.loadMoreButton?.addEventListener('click', () => loadMore().catch((error) => { els.syncStatus.textContent = error.message; }));
 els.clearFiltersButton.addEventListener('click', clearFilters);
 els.syncButton.addEventListener('click', syncNow);
 if (els.inspectorModal) {

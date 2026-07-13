@@ -64,6 +64,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
         'skipped_count': result.skipped_count,
         'failed_count': result.failed_count,
         'updated_count': result.updated_count,
+        'removed_count': result.removed_count,
         'run_id': result.run.id,
         'status': result.run.status,
         'message': result.run.message,

@@ -293,6 +293,20 @@ class CaseRepository:
             connection.close()
         return {row["source_url"]: self._row_to_case(row) for row in rows}
 
+    def delete_cases_not_in_urls(self, cohort: str, keep_urls: set[str]) -> int:
+        with self._connection() as connection:
+            rows = connection.execute(
+                "SELECT id, source_url FROM case_posts WHERE cohort = ?",
+                (cohort,),
+            ).fetchall()
+            stale_ids = [int(row["id"]) for row in rows if row["source_url"] not in keep_urls]
+            for offset in range(0, len(stale_ids), 500):
+                chunk = stale_ids[offset:offset + 500]
+                placeholders = ",".join("?" for _ in chunk)
+                connection.execute(f"DELETE FROM local_comments WHERE case_post_id IN ({placeholders})", chunk)
+                connection.execute(f"DELETE FROM case_posts WHERE id IN ({placeholders})", chunk)
+        return len(stale_ids)
+
     def count_cases(self, cohort: str | None = None) -> int:
         sql = "SELECT COUNT(*) AS count FROM case_posts"
         params: list[Any] = []
@@ -302,6 +316,30 @@ class CaseRepository:
         with self._connection() as connection:
             row = connection.execute(sql, params).fetchone()
         return int(row["count"] if row else 0)
+
+    def count_filtered_cases(
+        self,
+        *,
+        query: str = "",
+        cohort: str | None = None,
+        tag: str | None = None,
+        from_date: str | None = None,
+        to_date: str | None = None,
+    ) -> int:
+        with self._connection() as connection:
+            rows = connection.execute(
+                "SELECT * FROM case_posts WHERE 1 = 1" + (" AND cohort = ?" if cohort else ""),
+                ([cohort] if cohort else []),
+            ).fetchall()
+        terms = self._normalize_terms(query) if query else []
+        count = 0
+        for row in rows:
+            if not self._matches_filters(row, tag=tag, from_date=from_date, to_date=to_date):
+                continue
+            if terms and self._relevance_score(row, terms) < 0:
+                continue
+            count += 1
+        return count
 
     def add_local_comment(self, case_post_id: int, *, author_name: str, content: str) -> LocalComment:
         created_at = datetime.now(timezone.utc).astimezone().isoformat()

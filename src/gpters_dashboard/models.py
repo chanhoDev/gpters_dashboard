@@ -75,3 +75,4 @@ class SyncResult:
     updated_count: int
     run: SyncRun
     details: list[dict[str, Any]] = field(default_factory=list)
+    removed_count: int = 0

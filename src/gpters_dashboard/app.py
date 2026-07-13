@@ -116,7 +116,13 @@ class DashboardHTTPRequestHandler(BaseHTTPRequestHandler):
             self._send_json({
                 'items': serialized_items,
                 'count': len(items),
-                'total': self.context.repository.count_cases(query.get('cohort', [None])[0]),
+                'total': self.context.repository.count_filtered_cases(
+                    query=query.get('query', [''])[0],
+                    cohort=query.get('cohort', [None])[0],
+                    tag=query.get('tag', [None])[0],
+                    from_date=query.get('from', [None])[0],
+                    to_date=query.get('to', [None])[0],
+                ),
             })
             return
         if path.startswith('/api/posts/') and path.endswith('/comments'):
@@ -260,6 +266,7 @@ class DashboardHTTPRequestHandler(BaseHTTPRequestHandler):
             'skippedCount': result.skipped_count,
             'failedCount': result.failed_count,
             'updatedCount': result.updated_count,
+            'removedCount': result.removed_count,
             'run': asdict(result.run),
             'details': result.details,
         })

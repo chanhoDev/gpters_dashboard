@@ -36,6 +36,8 @@ class StorageTest(unittest.TestCase):
             self.assertEqual(len(repo.list_cases(query='데이터 정리', cohort='22기', tag='정리')), 1)
             self.assertEqual(len(repo.list_cases(query='홍길동', cohort='22기', from_date='2026-06-01', to_date='2026-06-30')), 1)
             self.assertEqual(len(repo.list_cases(query='없는단어', cohort='22기')), 0)
+            self.assertEqual(repo.count_filtered_cases(query='정리', cohort='22기', tag='기획'), 1)
+            self.assertEqual(repo.count_filtered_cases(query='없는단어', cohort='22기'), 0)
 
     def test_comment_roundtrip_and_counts(self):
         with tempfile.TemporaryDirectory() as tmp:

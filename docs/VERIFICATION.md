@@ -17,12 +17,13 @@ python3 -m unittest discover -s tests -p 'test_*.py'
 5. Open the dashboard and confirm each category section shows a one-line summary and that clicking a card shows the full content.
 6. Call `GET /api/posts/{id}/rich` and confirm sanitized HTML contains the source headings and images without scripts or event-handler attributes.
 7. Confirm list rows show BetterMode reply counts, the rich endpoint returns source reply bodies, and `POST /api/posts/{id}/comments` persists a local dashboard comment.
-8. Run the default sync twice and confirm the second run reports `mode=incremental`, `pages_checked=1`, and zero saved/updated records.
+8. Run the default sync twice and confirm the second run reports `mode=incremental`, `tags_checked=21`, `pages_checked=21`, and zero saved/updated records.
 9. Run `scripts/incremental_sync.sh` with no remote changes and confirm stdout is empty.
 
 ## Actual tested source
 - `https://www.gpters.org/ai-study-post`
-- Verified sync result: 100 discovered, 100 saved on a clean database.
+- Verified full sync result: 1,387 unique posts across 21 cohort tags (40 tag pages), with zero failures.
+- Verified unchanged incremental result: 21 newest tag pages checked, zero database writes.
 
 ## Expected output
 - Parser unit tests pass.

@@ -325,6 +325,21 @@ a { color: inherit; }
   text-transform: uppercase;
 }
 .posts-list { min-width: 0; }
+.load-more-wrap { display: flex; justify-content: center; padding: 18px; background: var(--surface-low); }
+.load-more-button {
+  min-height: 42px;
+  padding: 0 18px;
+  color: var(--primary);
+  background: var(--surface-white);
+  border: 1px solid var(--ghost-line);
+  border-radius: 999px;
+  font-family: "Public Sans", sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+}
+.load-more-button:hover { background: var(--primary-soft); border-color: transparent; }
+.load-more-button:disabled { cursor: wait; opacity: .55; }
+.load-more-button[hidden] { display: none; }
 .category-section + .category-section { border-top: 14px solid var(--surface-low); }
 .category-header {
   display: flex;
