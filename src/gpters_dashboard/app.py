@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -9,6 +9,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from .presentation import serialize_case_post
+from .rich_content import fetch_rich_article
 from .service import SyncManager
 from .storage import CaseRepository
 
@@ -22,6 +23,7 @@ class AppContext:
     web_root: Path = DEFAULT_WEB_ROOT
     user_agent: str = "gpters-case-dashboard/0.1"
     timeout: int = 20
+    rich_article_cache: dict[tuple[int, str], dict[str, Any]] = field(default_factory=dict)
 
 
 class DashboardHTTPRequestHandler(BaseHTTPRequestHandler):
@@ -107,6 +109,47 @@ class DashboardHTTPRequestHandler(BaseHTTPRequestHandler):
                 'count': len(items),
                 'total': self.context.repository.count_cases(query.get('cohort', [None])[0]),
             })
+            return
+        if path.startswith('/api/posts/') and path.endswith('/rich'):
+            parts = path.strip('/').split('/')
+            if len(parts) != 4:
+                self._send_json({'error': 'invalid rich article path'}, status=400)
+                return
+            try:
+                case_id = int(parts[2])
+            except ValueError:
+                self._send_json({'error': 'invalid id'}, status=400)
+                return
+            case = self.context.repository.get_case(case_id)
+            if not case:
+                self._send_json({'error': 'not found'}, status=404)
+                return
+            cache_key = (case_id, case.content_hash)
+            cached = self.context.rich_article_cache.get(cache_key)
+            if cached is not None:
+                self._send_json(cached)
+                return
+            try:
+                article = fetch_rich_article(
+                    case.source_url,
+                    user_agent=self.context.user_agent,
+                    timeout=self.context.timeout,
+                )
+            except ValueError as exc:
+                self._send_json({'error': str(exc)}, status=422)
+                return
+            except Exception:
+                self._send_json({'error': 'could not load the original gpters article'}, status=502)
+                return
+            payload = {
+                'contentHtml': article.html,
+                'imageCount': article.image_count,
+                'sourceUrl': case.source_url,
+            }
+            if len(self.context.rich_article_cache) >= 128:
+                self.context.rich_article_cache.pop(next(iter(self.context.rich_article_cache)))
+            self.context.rich_article_cache[cache_key] = payload
+            self._send_json(payload)
             return
         if path.startswith('/api/posts/'):
             try:

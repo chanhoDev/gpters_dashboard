@@ -5,6 +5,7 @@ const state = {
   selectedCategory: 'all',
   loading: false,
   inspectorOpen: false,
+  richRequestId: 0,
 };
 
 const els = {
@@ -225,8 +226,9 @@ function renderList() {
     row.addEventListener('click', () => {
       const item = state.items.find((entry) => entry.id === Number(row.dataset.id));
       if (!item) return;
-      openInspector(item);
+      state.selectedId = item.id;
       renderList();
+      openInspector(item);
     });
   });
 
@@ -241,20 +243,40 @@ function renderList() {
   renderDetail(flatItems.find((item) => item.id === state.selectedId));
 }
 
-function renderDetail(item) {
+function renderDetail(item, richState = null) {
   if (!item) {
     els.detailView.innerHTML = '<p class="muted">목록에서 글을 선택하세요.</p>';
     return;
   }
   const terms = queryTerms();
   const articleText = item.content || '';
+  let articleBody = `<pre class="article-fallback">${articleText ? highlight(articleText, terms) : '원문 내용이 없습니다.'}</pre>`;
+  if (richState?.loading) {
+    articleBody = `
+      <div class="article-loading" role="status">
+        <span class="loading-bar"></span>
+        <span class="loading-bar short"></span>
+        <p>지피터스 원문과 이미지를 불러오는 중입니다.</p>
+      </div>
+    `;
+  } else if (richState?.contentHtml) {
+    articleBody = `
+      <div class="rich-content-note">원본 페이지의 본문 구조와 이미지 ${Number(richState.imageCount || 0)}개를 반영했습니다.</div>
+      <article class="gpters-article">${richState.contentHtml}</article>
+    `;
+  } else if (richState?.error) {
+    articleBody = `
+      <div class="rich-content-error">원본 페이지를 불러오지 못해 저장된 텍스트를 표시합니다.</div>
+      <pre class="article-fallback">${articleText ? highlight(articleText, terms) : '원문 내용이 없습니다.'}</pre>
+    `;
+  }
   els.detailView.innerHTML = `
     <div class="detail-source">원문</div>
     <h3>${highlight(item.title, terms)}</h3>
     <div class="detail-meta">카테고리: ${escapeHtml(item.category || '기타')} · ${escapeHtml(item.cohort)} · ${highlight(item.author_name || '작성자 미상', terms)} · ${escapeHtml(formatDisplayDate(item.published_at || item.fetched_at))}</div>
     <div class="post-tags">${(item.tags || []).map((tag) => `<span class="tag">${highlight(tag, terms)}</span>`).join('')}</div>
-    <pre>${articleText ? highlight(articleText, terms) : '원문 내용이 없습니다.'}</pre>
-    <p class="detail-meta">원문: <a href="${escapeHtml(item.source_url)}" target="_blank" rel="noreferrer">${escapeHtml(item.source_url)}</a></p>
+    ${articleBody}
+    <p class="detail-meta detail-original-link">원문: <a href="${escapeHtml(item.source_url)}" target="_blank" rel="noreferrer">${escapeHtml(item.source_url)}</a></p>
   `;
 }
 
@@ -281,15 +303,25 @@ function updateInspectorModal() {
   document.body.style.overflow = shouldShow ? 'hidden' : '';
 }
 
-function openInspector(item) {
+async function openInspector(item) {
   if (!item) return;
+  const requestId = ++state.richRequestId;
   state.selectedId = item.id;
   state.inspectorOpen = true;
-  renderDetail(item);
+  renderDetail(item, { loading: true });
   updateInspectorModal();
+  try {
+    const richArticle = await api(`/api/posts/${item.id}/rich`);
+    if (requestId !== state.richRequestId || !state.inspectorOpen || state.selectedId !== item.id) return;
+    renderDetail(item, richArticle);
+  } catch (error) {
+    if (requestId !== state.richRequestId || !state.inspectorOpen || state.selectedId !== item.id) return;
+    renderDetail(item, { error: error.message });
+  }
 }
 
 function closeInspector() {
+  state.richRequestId += 1;
   state.inspectorOpen = false;
   updateInspectorModal();
 }
