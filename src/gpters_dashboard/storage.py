@@ -202,9 +202,20 @@ class CaseRepository:
         return terms
 
     @staticmethod
-    def _matches_filters(row: sqlite3.Row, *, tag: str | None, from_date: str | None, to_date: str | None) -> bool:
-        tags = set(json.loads(row["tags_json"]))
+    def _matches_filters(
+        row: sqlite3.Row,
+        *,
+        tag: str | None,
+        from_date: str | None,
+        to_date: str | None,
+        category: str | None = None,
+        cohort: str = '22기',
+    ) -> bool:
+        tag_values = json.loads(row["tags_json"])
+        tags = set(tag_values)
         if tag and tag not in tags:
+            return False
+        if category and CaseRepository._derive_category_label(tag_values, cohort) != category:
             return False
         published_at = row["published_at"] or row["fetched_at"]
         if from_date and published_at and published_at[:10] < from_date:
@@ -238,10 +249,11 @@ class CaseRepository:
         *,
         query: str = "",
         cohort: str | None = None,
+        category: str | None = None,
         tag: str | None = None,
         from_date: str | None = None,
         to_date: str | None = None,
-        limit: int = 100,
+        limit: int = 10,
         offset: int = 0,
         sort: str = "recent",
     ) -> list[CasePost]:
@@ -251,20 +263,28 @@ class CaseRepository:
         terms = self._normalize_terms(query) if query else []
         filtered: list[tuple[int, CasePost]] = []
         for row in rows:
-            if not self._matches_filters(row, tag=tag, from_date=from_date, to_date=to_date):
+            if not self._matches_filters(
+                row,
+                tag=tag,
+                from_date=from_date,
+                to_date=to_date,
+                category=category,
+                cohort=cohort or '22기',
+            ):
                 continue
             score = self._relevance_score(row, terms) if terms else 0
             if terms and score < 0:
                 continue
             filtered.append((score, self._row_to_case(row)))
 
-        if terms:
-            filtered.sort(key=lambda item: (-item[0], item[1].published_at or item[1].fetched_at, -1 if item[1].id is None else -item[1].id))
-            items = [item for _, item in filtered]
-        else:
-            items = [item for _, item in filtered]
-            if sort == "oldest":
-                items.reverse()
+        filtered.sort(
+            key=lambda item: (
+                item[1].published_at or item[1].fetched_at,
+                item[1].id or -1,
+            ),
+            reverse=True,
+        )
+        items = [item for _, item in filtered]
 
         return items[offset:offset + limit]
 
@@ -322,6 +342,7 @@ class CaseRepository:
         *,
         query: str = "",
         cohort: str | None = None,
+        category: str | None = None,
         tag: str | None = None,
         from_date: str | None = None,
         to_date: str | None = None,
@@ -334,12 +355,54 @@ class CaseRepository:
         terms = self._normalize_terms(query) if query else []
         count = 0
         for row in rows:
-            if not self._matches_filters(row, tag=tag, from_date=from_date, to_date=to_date):
+            if not self._matches_filters(
+                row,
+                tag=tag,
+                from_date=from_date,
+                to_date=to_date,
+                category=category,
+                cohort=cohort or '22기',
+            ):
                 continue
             if terms and self._relevance_score(row, terms) < 0:
                 continue
             count += 1
         return count
+
+    @staticmethod
+    def _derive_category_label(tags: list[str], cohort: str) -> str:
+        for raw_tag in tags:
+            tag = str(raw_tag).strip()
+            if tag.startswith(cohort):
+                label = tag[len(cohort):].strip(' -_:/·')
+                if label:
+                    return label
+        return '기타'
+
+    def category_counts(
+        self,
+        *,
+        cohort: str = '22기',
+        query: str = '',
+        tag: str | None = None,
+        from_date: str | None = None,
+        to_date: str | None = None,
+    ) -> dict[str, int]:
+        with self._connection() as connection:
+            rows = connection.execute(
+                "SELECT * FROM case_posts WHERE cohort = ?",
+                (cohort,),
+            ).fetchall()
+        terms = self._normalize_terms(query) if query else []
+        counts: dict[str, int] = {}
+        for row in rows:
+            if not self._matches_filters(row, tag=tag, from_date=from_date, to_date=to_date):
+                continue
+            if terms and self._relevance_score(row, terms) < 0:
+                continue
+            category = self._derive_category_label(json.loads(row['tags_json']), cohort)
+            counts[category] = counts.get(category, 0) + 1
+        return counts
 
     def add_local_comment(self, case_post_id: int, *, author_name: str, content: str) -> LocalComment:
         created_at = datetime.now(timezone.utc).astimezone().isoformat()

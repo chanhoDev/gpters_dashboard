@@ -39,6 +39,59 @@ class StorageTest(unittest.TestCase):
             self.assertEqual(repo.count_filtered_cases(query='정리', cohort='22기', tag='기획'), 1)
             self.assertEqual(repo.count_filtered_cases(query='없는단어', cohort='22기'), 0)
 
+    def test_default_list_returns_ten_most_recent_posts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = CaseRepository(Path(tmp) / 'cases.sqlite3')
+            for day in range(1, 13):
+                repo.upsert(CasePost(
+                    source_url=f'https://gpters.example/gpters/posts/post-{day}',
+                    source_id=f'post-{day}',
+                    cohort='22기',
+                    title=f'{day}번째 글',
+                    author_name='작성자',
+                    published_at=f'2026-06-{day:02d}T09:00:00+09:00',
+                    summary='요약',
+                    content='본문',
+                    tags=['22기 테스트'],
+                    thumbnail_url=None,
+                    fetched_at=f'2026-06-{day:02d}T10:00:00+09:00',
+                    content_hash=f'hash-{day}',
+                ))
+
+            items = repo.list_cases(cohort='22기')
+
+            self.assertEqual(len(items), 10)
+            self.assertEqual([item.source_id for item in items[:3]], ['post-12', 'post-11', 'post-10'])
+            self.assertEqual(items[-1].source_id, 'post-3')
+
+    def test_category_counts_cover_all_filtered_posts_not_only_the_ten_item_page(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = CaseRepository(Path(tmp) / 'cases.sqlite3')
+            for day in range(1, 13):
+                category = '자동화' if day <= 7 else '콘텐츠'
+                repo.upsert(CasePost(
+                    source_url=f'https://gpters.example/gpters/posts/facet-{day}',
+                    source_id=f'facet-{day}',
+                    cohort='22기',
+                    title=f'{day}번째 {category} 글',
+                    author_name='작성자',
+                    published_at=f'2026-06-{day:02d}T09:00:00+09:00',
+                    summary='요약',
+                    content='본문',
+                    tags=[f'22기 {category}'],
+                    thumbnail_url=None,
+                    fetched_at=f'2026-06-{day:02d}T10:00:00+09:00',
+                    content_hash=f'facet-hash-{day}',
+                ))
+
+            page = repo.list_cases(cohort='22기')
+            counts = repo.category_counts(cohort='22기')
+
+            self.assertEqual(len(page), 10)
+            self.assertEqual(counts, {'자동화': 7, '콘텐츠': 5})
+            self.assertEqual(sum(counts.values()), 12)
+            self.assertEqual(len(repo.list_cases(cohort='22기', category='자동화')), 7)
+
     def test_comment_roundtrip_and_counts(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = CaseRepository(Path(tmp) / 'cases.sqlite3')
