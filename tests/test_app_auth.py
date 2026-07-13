@@ -18,6 +18,19 @@ from gpters_dashboard.storage import CaseRepository
 class FakeGptersClient:
     def __init__(self):
         self.reply_calls = []
+        self.sso_callbacks = []
+        self.sso_code_calls = []
+
+    def build_sso_url(self, callback_url):
+        self.sso_callbacks.append(callback_url)
+        return (
+            'https://www.gpters.org/gpters-oauth/authorize?response_type=code&state=oauth-state-1',
+            'oauth-state-1',
+        )
+
+    def login_with_sso_code(self, code, state):
+        self.sso_code_calls.append((code, state))
+        return GptersMemberSession('kakao-token', 'member-2', '카카오 사용자', 'kakao-user')
 
     def login(self, username_or_email, password):
         if password != 'correct-password':
@@ -83,6 +96,43 @@ class AppGptersAuthTest(unittest.TestCase):
             connection.close()
             self.assertEqual(response.status, 200)
             self.assertIn(marker, body)
+
+    def test_kakao_oauth_redirect_and_callback_create_dashboard_session(self):
+        connection = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
+        connection.request('GET', '/api/gpters/kakao/start', headers={
+            'Host': 'dashboard.example',
+            'X-Forwarded-Proto': 'https',
+        })
+        start_response = connection.getresponse()
+        start_response.read()
+        start_headers = dict(start_response.getheaders())
+        connection.close()
+
+        self.assertEqual(start_response.status, 302)
+        self.assertIn('/gpters-oauth/authorize', start_headers['Location'])
+        self.assertIn('gpters_oauth_state=oauth-state-1', start_headers['Set-Cookie'])
+        self.assertIn('SameSite=Lax', start_headers['Set-Cookie'])
+        self.assertEqual(
+            self.client.sso_callbacks,
+            ['https://dashboard.example/api/gpters/kakao/callback'],
+        )
+
+        oauth_cookie = start_headers['Set-Cookie'].split(';', 1)[0]
+        connection = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
+        connection.request(
+            'GET',
+            '/api/gpters/kakao/callback?code=authorization-code&state=oauth-state-1',
+            headers={'Cookie': oauth_cookie},
+        )
+        callback_response = connection.getresponse()
+        callback_response.read()
+        callback_headers = dict(callback_response.getheaders())
+        connection.close()
+
+        self.assertEqual(callback_response.status, 302)
+        self.assertEqual(callback_headers['Location'], '/')
+        self.assertIn('gpters_session=', callback_headers['Set-Cookie'])
+        self.assertEqual(self.client.sso_code_calls, [('authorization-code', 'oauth-state-1')])
 
     def test_login_creates_http_only_dashboard_session_without_exposing_member_token(self):
         status, headers, data = self.request('POST', '/api/gpters/login', {

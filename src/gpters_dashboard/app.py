@@ -50,14 +50,17 @@ class DashboardHTTPRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def _gpters_session_id(self) -> str | None:
+    def _cookie_value(self, name: str) -> str | None:
         cookie = SimpleCookie()
         try:
             cookie.load(self.headers.get('Cookie', ''))
         except Exception:
             return None
-        morsel = cookie.get('gpters_session')
+        morsel = cookie.get(name)
         return morsel.value if morsel else None
+
+    def _gpters_session_id(self) -> str | None:
+        return self._cookie_value('gpters_session')
 
     def _gpters_member(self):
         return self.context.gpters_sessions.get(self._gpters_session_id())
@@ -69,6 +72,27 @@ class DashboardHTTPRequestHandler(BaseHTTPRequestHandler):
         if self.headers.get('X-Forwarded-Proto', '').lower() == 'https':
             parts.append('Secure')
         return '; '.join(parts)
+
+    def _oauth_state_cookie(self, state: str) -> str:
+        parts = [f'gpters_oauth_state={state}', 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=600']
+        if self.headers.get('X-Forwarded-Proto', '').lower() == 'https':
+            parts.append('Secure')
+        return '; '.join(parts)
+
+    def _public_origin(self) -> str:
+        scheme = self.headers.get('X-Forwarded-Proto', '').lower() or 'http'
+        if scheme not in {'http', 'https'}:
+            scheme = 'http'
+        host = self.headers.get('Host', '127.0.0.1').strip()
+        return f'{scheme}://{host}'
+
+    def _send_redirect(self, location: str, *, cookie: str | None = None) -> None:
+        self.send_response(302)
+        self.send_header('Location', location)
+        if cookie:
+            self.send_header('Set-Cookie', cookie)
+        self.send_header('Content-Length', '0')
+        self.end_headers()
 
     def _send_text(self, text: str, content_type: str = 'text/plain; charset=utf-8', status: int = 200) -> None:
         data = text.encode('utf-8')
@@ -121,6 +145,31 @@ class DashboardHTTPRequestHandler(BaseHTTPRequestHandler):
             return
         if path == '/api/health':
             self._send_json({'ok': True})
+            return
+        if path == '/api/gpters/kakao/start':
+            callback_url = f'{self._public_origin()}/api/gpters/kakao/callback'
+            try:
+                authorization_url, state = self.context.gpters_client.build_sso_url(callback_url)
+            except GptersAuthError:
+                self._send_redirect('/login.html?error=oauth_start')
+                return
+            self._send_redirect(authorization_url, cookie=self._oauth_state_cookie(state))
+            return
+        if path == '/api/gpters/kakao/callback':
+            query = parse_qs(parsed.query)
+            code = query.get('code', [''])[0]
+            state = query.get('state', [''])[0]
+            expected_state = self._cookie_value('gpters_oauth_state')
+            if query.get('error') or not code or not state or not expected_state or state != expected_state:
+                self._send_redirect('/login.html?error=oauth_callback')
+                return
+            try:
+                member = self.context.gpters_client.login_with_sso_code(code, state)
+            except GptersAuthError:
+                self._send_redirect('/login.html?error=oauth_exchange')
+                return
+            session_id = self.context.gpters_sessions.create(member)
+            self._send_redirect('/', cookie=self._session_cookie(session_id))
             return
         if path == '/api/gpters/session':
             member = self._gpters_member()

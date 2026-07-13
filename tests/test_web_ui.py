@@ -35,6 +35,8 @@ class MobileSidebarTest(unittest.TestCase):
         self.assertIn('id="gpters-login-form"', login_html)
         self.assertIn('id="gpters-login-email"', login_html)
         self.assertIn('id="gpters-login-password"', login_html)
+        self.assertIn('id="kakao-login-link"', login_html)
+        self.assertIn('href="/api/gpters/kakao/start"', login_html)
         self.assertNotIn('id="gpters-logout-button"', login_html)
         self.assertIn("gptersLoginLink.hidden = authenticated", javascript)
         self.assertIn("gptersSessionActions.hidden = !authenticated", javascript)

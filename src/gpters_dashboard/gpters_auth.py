@@ -8,6 +8,7 @@ from html import escape
 from threading import Lock
 from typing import Any, Callable
 from urllib.error import HTTPError, URLError
+from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
 
 from .bettermode import GRAPHQL_URL, extract_access_token
@@ -18,6 +19,21 @@ GPTERS_REPLY_POST_TYPE_ID = 'iIfJbmEWWuJ5uwC'
 LOGIN_QUERY = """
 query Login($input: LoginNetworkWithPasswordInput!) {
   loginNetwork(input: $input) {
+    accessToken
+    member { id name username }
+  }
+}
+""".strip()
+
+SSO_URL_QUERY = """
+query LoginWithSso($input: SsoUrlInput!) {
+  loginWithSso(input: $input) { url }
+}
+""".strip()
+
+SSO_CODE_QUERY = """
+query LoginWithSsoCode($input: LoginWithSsoCodeInput!) {
+  loginWithSsoCode(input: $input) {
     accessToken
     member { id name username }
   }
@@ -154,13 +170,8 @@ class GptersClient:
         self._graphql = graphql
         self._guest_token_loader = guest_token_loader
 
-    def login(self, username_or_email: str, password: str) -> GptersMemberSession:
-        data = self._graphql(
-            self._guest_token_loader(),
-            LOGIN_QUERY,
-            {'input': {'usernameOrEmail': username_or_email, 'password': password}},
-        )
-        result = data.get('loginNetwork') or {}
+    @staticmethod
+    def _member_session(result: dict[str, Any]) -> GptersMemberSession:
         member = result.get('member') or {}
         access_token = str(result.get('accessToken') or '')
         if not access_token or not member.get('id'):
@@ -171,6 +182,34 @@ class GptersClient:
             member_name=str(member.get('name') or member.get('username') or 'GPTers 사용자'),
             username=str(member.get('username') or ''),
         )
+
+    def login(self, username_or_email: str, password: str) -> GptersMemberSession:
+        data = self._graphql(
+            self._guest_token_loader(),
+            LOGIN_QUERY,
+            {'input': {'usernameOrEmail': username_or_email, 'password': password}},
+        )
+        return self._member_session(data.get('loginNetwork') or {})
+
+    def build_sso_url(self, callback_url: str) -> tuple[str, str]:
+        data = self._graphql(
+            self._guest_token_loader(),
+            SSO_URL_QUERY,
+            {'input': {'type': 'oauth2', 'callbackUrl': callback_url}},
+        )
+        url = str((data.get('loginWithSso') or {}).get('url') or '')
+        state = parse_qs(urlparse(url).query).get('state', [''])[0]
+        if not url or not state:
+            raise GptersAuthError('GPTers 간편로그인 주소를 확인하지 못했습니다.')
+        return url, state
+
+    def login_with_sso_code(self, code: str, state: str) -> GptersMemberSession:
+        data = self._graphql(
+            self._guest_token_loader(),
+            SSO_CODE_QUERY,
+            {'input': {'code': code, 'state': state}},
+        )
+        return self._member_session(data.get('loginWithSsoCode') or {})
 
     def add_reply(self, access_token: str, post_id: str, content: str) -> GptersReply:
         content = content.strip()

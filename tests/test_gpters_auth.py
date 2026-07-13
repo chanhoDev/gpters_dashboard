@@ -15,6 +15,19 @@ class FakeGraphql:
 
     def __call__(self, access_token, query, variables):
         self.calls.append((access_token, query, variables))
+        if 'loginWithSso(input' in query:
+            return {
+                'loginWithSso': {
+                    'url': 'https://www.gpters.org/gpters-oauth/authorize?response_type=code&state=oauth-state-1',
+                }
+            }
+        if 'loginWithSsoCode' in query:
+            return {
+                'loginWithSsoCode': {
+                    'accessToken': 'kakao-member-token',
+                    'member': {'id': 'member-2', 'name': '카카오 사용자', 'username': 'kakao-user'},
+                }
+            }
         if 'loginNetwork' in query:
             return {
                 'loginNetwork': {
@@ -46,6 +59,33 @@ class GptersClientTest(unittest.TestCase):
             graphql.calls[0][2],
             {'input': {'usernameOrEmail': 'rinam@example.com', 'password': 'secret-password'}},
         )
+
+    def test_build_sso_url_requests_gpters_oauth_with_dashboard_callback(self):
+        graphql = FakeGraphql()
+        client = GptersClient(graphql=graphql, guest_token_loader=lambda: 'guest-token')
+
+        url, state = client.build_sso_url('https://dashboard.example/api/gpters/kakao/callback')
+
+        self.assertIn('/gpters-oauth/authorize', url)
+        self.assertEqual(state, 'oauth-state-1')
+        self.assertEqual(graphql.calls[0][2], {
+            'input': {
+                'type': 'oauth2',
+                'callbackUrl': 'https://dashboard.example/api/gpters/kakao/callback',
+            }
+        })
+
+    def test_login_with_sso_code_exchanges_callback_for_member_token(self):
+        graphql = FakeGraphql()
+        client = GptersClient(graphql=graphql, guest_token_loader=lambda: 'guest-token')
+
+        session = client.login_with_sso_code('authorization-code', 'oauth-state-1')
+
+        self.assertEqual(session.access_token, 'kakao-member-token')
+        self.assertEqual(session.member_name, '카카오 사용자')
+        self.assertEqual(graphql.calls[0][2], {
+            'input': {'code': 'authorization-code', 'state': 'oauth-state-1'}
+        })
 
     def test_add_reply_escapes_text_and_uses_gpters_reply_type(self):
         graphql = FakeGraphql()

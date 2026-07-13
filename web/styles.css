@@ -783,6 +783,34 @@ a { color: inherit; }
 }
 .login-card h1 { margin: 4px 0 10px; font-family: "Noto Serif", serif; font-size: 30px; }
 .login-description { margin: 0 0 26px; color: var(--muted); font-size: 14px; line-height: 1.65; }
+.kakao-login-button {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: rgba(0, 0, 0, .85);
+  background: #fee500;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 800;
+  text-decoration: none;
+}
+.kakao-login-button:hover { background: #f4dc00; }
+.kakao-symbol {
+  width: 22px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  color: #fee500;
+  background: #191919;
+  border-radius: 50%;
+  font-size: 0;
+}
+.kakao-symbol::after { content: ''; width: 6px; height: 4px; border-left: 3px solid #191919; transform: translate(-6px, 8px) rotate(-25deg); }
+.login-divider { display: flex; align-items: center; gap: 12px; margin: 20px 0; color: var(--muted); font-size: 11px; }
+.login-divider::before,
+.login-divider::after { content: ''; height: 1px; flex: 1; background: var(--ghost-line); }
 .login-form { display: grid; gap: 16px; }
 .login-form label { display: grid; gap: 7px; color: var(--muted); font-size: 12px; font-weight: 700; }
 .login-form input {

@@ -3,6 +3,13 @@ const emailInput = document.getElementById('gpters-login-email');
 const passwordInput = document.getElementById('gpters-login-password');
 const status = document.getElementById('gpters-auth-status');
 
+const oauthError = new URLSearchParams(window.location.search).get('error');
+if (oauthError) {
+  status.textContent = oauthError === 'oauth_start'
+    ? '카카오 로그인 연결을 시작하지 못했습니다. 잠시 후 다시 시도해 주세요.'
+    : '카카오 로그인을 완료하지 못했습니다. 다시 시도해 주세요.';
+}
+
 async function api(path, options = {}) {
   const response = await fetch(path, {
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
