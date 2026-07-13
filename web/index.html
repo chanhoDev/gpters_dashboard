@@ -64,6 +64,27 @@
           </div>
         </details>
 
+        <details class="utility-panel gpters-auth-panel">
+          <summary>
+            <span class="material-symbols-outlined">account_circle</span>
+            GPTers 로그인
+          </summary>
+          <div class="utility-content">
+            <form id="gpters-login-form" class="gpters-login-form">
+              <label>이메일 또는 사용자명<input id="gpters-login-email" type="text" autocomplete="username" required /></label>
+              <label>비밀번호<input id="gpters-login-password" type="password" autocomplete="current-password" required /></label>
+              <button type="submit">GPTers 로그인</button>
+            </form>
+            <div id="gpters-member-box" class="gpters-member-box" hidden>
+              <strong id="gpters-member-name"></strong>
+              <span>GPTers 원본 댓글 작성 가능</span>
+              <button id="gpters-logout-button" class="secondary" type="button">로그아웃</button>
+            </div>
+            <p id="gpters-auth-status" class="status" role="status" aria-live="polite">로그인하면 댓글을 GPTers 원문에 직접 등록할 수 있습니다.</p>
+            <p class="auth-privacy-note">비밀번호는 저장하지 않으며, 로그인 토큰은 서버 메모리에 최대 8시간만 유지됩니다.</p>
+          </div>
+        </details>
+
         <details class="utility-panel">
           <summary>
             <span class="material-symbols-outlined">sync</span>

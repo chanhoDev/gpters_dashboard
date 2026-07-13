@@ -16,5 +16,17 @@ class MobileSidebarTest(unittest.TestCase):
         self.assertIn("els.closeMobileMenuButton?.addEventListener('click', closeMobileMenu)", javascript)
 
 
+    def test_dashboard_exposes_gpters_login_and_original_comment_destination(self):
+        html = (ROOT / 'web' / 'index.html').read_text(encoding='utf-8')
+        javascript = (ROOT / 'web' / 'app.js').read_text(encoding='utf-8')
+
+        self.assertIn('id="gpters-login-form"', html)
+        self.assertIn('id="gpters-login-email"', html)
+        self.assertIn('id="gpters-login-password"', html)
+        self.assertIn('id="gpters-logout-button"', html)
+        self.assertIn('id="comment-destination"', javascript)
+        self.assertIn("/source-comments`,", javascript)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -171,7 +171,9 @@ a { color: inherit; }
   gap: 8px;
 }
 .utility-actions button,
-.sync-panel button {
+.sync-panel button,
+.gpters-login-form button,
+.gpters-member-box button {
   min-height: 38px;
   border: 0;
   border-radius: var(--radius-sm);
@@ -182,11 +184,19 @@ a { color: inherit; }
   font-weight: 700;
 }
 .utility-actions button:hover,
-.sync-panel button:hover { background: var(--primary-strong); }
-.utility-actions .secondary {
+.sync-panel button:hover,
+.gpters-login-form button:hover,
+.gpters-member-box button:hover { background: var(--primary-strong); }
+.utility-actions .secondary,
+.gpters-member-box .secondary {
   color: var(--primary);
   background: var(--surface-high);
 }
+.gpters-login-form,
+.gpters-member-box { display: grid; gap: 10px; }
+.gpters-member-box span,
+.auth-privacy-note { color: var(--muted); font-size: 10px; line-height: 1.5; }
+.auth-privacy-note { margin: 0; }
 .category-list {
   display: flex;
   flex-wrap: wrap;
@@ -684,6 +694,7 @@ a { color: inherit; }
 .comment-form-head label { width: min(220px, 100%); }
 .comment-form-head > span { color: #71717a; font-size: 11px; }
 .comment-form input,
+.comment-form select,
 .comment-form textarea {
   width: 100%;
   padding: 10px 12px;

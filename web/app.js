@@ -8,6 +8,7 @@ const state = {
   loading: false,
   inspectorOpen: false,
   richRequestId: 0,
+  gptersSession: { authenticated: false, member: null },
 };
 
 const els = {
@@ -37,6 +38,13 @@ const els = {
   closeMobileMenuButton: document.getElementById('close-mobile-menu'),
   sideNav: document.querySelector('.side-nav'),
   loadMoreButton: document.getElementById('load-more-button'),
+  gptersLoginForm: document.getElementById('gpters-login-form'),
+  gptersLoginEmail: document.getElementById('gpters-login-email'),
+  gptersLoginPassword: document.getElementById('gpters-login-password'),
+  gptersLogoutButton: document.getElementById('gpters-logout-button'),
+  gptersMemberBox: document.getElementById('gpters-member-box'),
+  gptersMemberName: document.getElementById('gpters-member-name'),
+  gptersAuthStatus: document.getElementById('gpters-auth-status'),
 };
 
 let debounceTimer = null;
@@ -314,6 +322,12 @@ function renderComments(item, richState) {
     ...localComments.map((comment) => renderCommentCard(comment, 'local')),
   ].join('');
   const remaining = Math.max(0, sourceCount - sourceComments.length);
+  const destinationControl = state.gptersSession.authenticated
+    ? `<label>등록 위치<select id="comment-destination" name="destination">
+         <option value="source" selected>GPTers 원본 댓글</option>
+         <option value="local">대시보드 전용 댓글</option>
+       </select></label>`
+    : `<input id="comment-destination" type="hidden" value="local" />`;
   return `
     <section class="comments-section" aria-label="댓글">
       <div class="comments-heading">
@@ -329,12 +343,13 @@ function renderComments(item, richState) {
       </div>
       <form id="comment-form" class="comment-form">
         <div class="comment-form-head">
+          ${destinationControl}
           <label>작성자<input id="comment-author" name="authorName" maxlength="40" value="${escapeHtml(savedAuthor)}" required /></label>
-          <span>이 대시보드에 저장됩니다.</span>
+          <span>${state.gptersSession.authenticated ? `${escapeHtml(state.gptersSession.member?.name || 'GPTers 사용자')} 계정으로 원본 등록 가능` : '로그인 전에는 대시보드에만 저장됩니다.'}</span>
         </div>
         <label class="comment-content-label">댓글<textarea id="comment-content" name="content" maxlength="2000" rows="4" placeholder="이 사례글에 대한 생각을 남겨보세요." required></textarea></label>
         <div class="comment-form-actions">
-          <p id="comment-status" role="status" aria-live="polite">GPTers 원문에는 게시되지 않는 대시보드 전용 댓글입니다.</p>
+          <p id="comment-status" role="status" aria-live="polite">${state.gptersSession.authenticated ? '등록 위치를 확인한 후 댓글을 등록하세요.' : 'GPTers 로그인 후 원본 댓글을 선택할 수 있습니다.'}</p>
           <button type="submit">댓글 등록</button>
         </div>
       </form>
@@ -351,12 +366,34 @@ function bindCommentForm(item, richState) {
     const contentInput = document.getElementById('comment-content');
     const status = document.getElementById('comment-status');
     const submitButton = form.querySelector('button[type="submit"]');
+    const destination = document.getElementById('comment-destination')?.value || 'local';
     const authorName = authorInput.value.trim();
     const content = contentInput.value.trim();
     if (!content) return;
     submitButton.disabled = true;
-    status.textContent = '댓글을 등록하는 중입니다...';
+    status.textContent = destination === 'source' ? 'GPTers 원본에 댓글을 등록하는 중입니다...' : '대시보드에 댓글을 등록하는 중입니다...';
     try {
+      if (destination === 'source') {
+        const reply = await api(`/api/posts/${item.id}/source-comments`, {
+          method: 'POST',
+          body: JSON.stringify({ content }),
+        });
+        const sourceComment = {
+          author_name: reply.author_name,
+          content: reply.content,
+          created_at: reply.created_at,
+        };
+        const nextRichState = {
+          ...richState,
+          sourceComments: [...(richState.sourceComments || []), sourceComment],
+          sourceCommentCount: Number(richState.sourceCommentCount ?? item.source_comment_count ?? 0) + 1,
+        };
+        item.source_comment_count = nextRichState.sourceCommentCount;
+        item.comment_count = item.source_comment_count + Number(item.local_comment_count || 0);
+        renderList();
+        renderDetail(item, nextRichState);
+        return;
+      }
       await api(`/api/posts/${item.id}/comments`, {
         method: 'POST',
         body: JSON.stringify({ authorName, content }),
@@ -413,6 +450,55 @@ function renderDetail(item, richState = null) {
     ${commentsSection}
   `;
   if (commentsSection) bindCommentForm(item, richState);
+}
+
+function renderGptersAuth() {
+  const authenticated = Boolean(state.gptersSession.authenticated);
+  if (els.gptersLoginForm) els.gptersLoginForm.hidden = authenticated;
+  if (els.gptersMemberBox) els.gptersMemberBox.hidden = !authenticated;
+  if (els.gptersMemberName) els.gptersMemberName.textContent = authenticated
+    ? `${state.gptersSession.member?.name || 'GPTers 사용자'}님 로그인됨`
+    : '';
+  if (els.gptersAuthStatus) {
+    els.gptersAuthStatus.textContent = authenticated
+      ? '댓글 등록 위치에서 “GPTers 원본 댓글”을 선택할 수 있습니다.'
+      : '로그인하면 댓글을 GPTers 원문에 직접 등록할 수 있습니다.';
+  }
+}
+
+async function loadGptersSession() {
+  state.gptersSession = await api('/api/gpters/session');
+}
+
+async function loginGpters(event) {
+  event.preventDefault();
+  const submitButton = els.gptersLoginForm?.querySelector('button[type="submit"]');
+  if (submitButton) submitButton.disabled = true;
+  els.gptersAuthStatus.textContent = 'GPTers에 로그인하는 중입니다...';
+  try {
+    state.gptersSession = await api('/api/gpters/login', {
+      method: 'POST',
+      body: JSON.stringify({
+        usernameOrEmail: els.gptersLoginEmail.value.trim(),
+        password: els.gptersLoginPassword.value,
+      }),
+    });
+    els.gptersLoginPassword.value = '';
+    renderGptersAuth();
+    const item = state.items.find((entry) => entry.id === state.selectedId);
+    if (state.inspectorOpen && item) await openInspector(item);
+  } catch (error) {
+    els.gptersAuthStatus.textContent = `로그인 실패: ${error.message}`;
+  } finally {
+    if (submitButton) submitButton.disabled = false;
+  }
+}
+
+async function logoutGpters() {
+  state.gptersSession = await api('/api/gpters/logout', { method: 'POST', body: '{}' });
+  renderGptersAuth();
+  const item = state.items.find((entry) => entry.id === state.selectedId);
+  if (state.inspectorOpen && item) await openInspector(item);
 }
 
 function renderRuns() {
@@ -482,6 +568,7 @@ function renderAll() {
   renderCategoryList();
   renderList();
   renderRuns();
+  renderGptersAuth();
   renderLoadMore();
   updateInspectorModal();
 }
@@ -504,7 +591,7 @@ async function refreshAll() {
   state.loading = true;
   els.syncStatus.textContent = '불러오는 중...';
   try {
-    await Promise.all([loadPosts(), loadRuns()]);
+    await Promise.all([loadPosts(), loadRuns(), loadGptersSession()]);
     renderAll();
     els.syncStatus.textContent = '대기 중';
   } finally {
@@ -596,6 +683,10 @@ els.closeMobileMenuButton?.addEventListener('click', closeMobileMenu);
 els.loadMoreButton?.addEventListener('click', () => loadMore().catch((error) => { els.syncStatus.textContent = error.message; }));
 els.clearFiltersButton.addEventListener('click', clearFilters);
 els.syncButton.addEventListener('click', syncNow);
+els.gptersLoginForm?.addEventListener('submit', loginGpters);
+els.gptersLogoutButton?.addEventListener('click', () => logoutGpters().catch((error) => {
+  els.gptersAuthStatus.textContent = `로그아웃 실패: ${error.message}`;
+}));
 if (els.inspectorModal) {
   els.inspectorModal.querySelectorAll('[data-close-modal]').forEach((node) => node.addEventListener('click', closeInspector));
 }

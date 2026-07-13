@@ -29,6 +29,9 @@ flowchart LR
 - `service.py` orchestrates crawl, filtering, source discovery, and result accounting.
 - `app.py` exposes `/api/posts`, `/api/sync`, `/api/sync/runs`, and static assets.
 - `/api/posts` enriches posts with `category` and `one_line_summary` for the grouped list UI.
+- `/api/gpters/login`, `/api/gpters/session`, and `/api/gpters/logout` provide an in-memory GPTers login session without returning the member access token to browser JavaScript.
+- `/api/posts/{id}/source-comments` writes an authenticated reply to the original GPTers post; `/api/posts/{id}/comments` remains the dashboard-only comment path.
+- GPTers passwords are exchanged directly for a Bettermode member token and are never persisted. Session identifiers are random HttpOnly cookies and server-side tokens expire from memory after eight hours.
 - `__main__.py` provides the CLI entrypoint.
 
 ### `web/`
