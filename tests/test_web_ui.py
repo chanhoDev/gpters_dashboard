@@ -16,14 +16,28 @@ class MobileSidebarTest(unittest.TestCase):
         self.assertIn("els.closeMobileMenuButton?.addEventListener('click', closeMobileMenu)", javascript)
 
 
-    def test_dashboard_exposes_gpters_login_and_original_comment_destination(self):
-        html = (ROOT / 'web' / 'index.html').read_text(encoding='utf-8')
+    def test_gpters_login_uses_separate_page_and_session_specific_actions(self):
+        dashboard_html = (ROOT / 'web' / 'index.html').read_text(encoding='utf-8')
+        login_html_path = ROOT / 'web' / 'login.html'
+        login_javascript_path = ROOT / 'web' / 'login.js'
         javascript = (ROOT / 'web' / 'app.js').read_text(encoding='utf-8')
 
-        self.assertIn('id="gpters-login-form"', html)
-        self.assertIn('id="gpters-login-email"', html)
-        self.assertIn('id="gpters-login-password"', html)
-        self.assertIn('id="gpters-logout-button"', html)
+        self.assertNotIn('id="gpters-login-form"', dashboard_html)
+        self.assertNotIn('gpters-auth-panel', dashboard_html)
+        self.assertIn('id="gpters-login-link"', dashboard_html)
+        self.assertIn('id="gpters-session-actions"', dashboard_html)
+        self.assertIn('id="gpters-logout-button"', dashboard_html)
+        self.assertIn('id="gpters-session-actions" class="session-actions" hidden', dashboard_html)
+        self.assertTrue(login_html_path.exists())
+        self.assertTrue(login_javascript_path.exists())
+
+        login_html = login_html_path.read_text(encoding='utf-8')
+        self.assertIn('id="gpters-login-form"', login_html)
+        self.assertIn('id="gpters-login-email"', login_html)
+        self.assertIn('id="gpters-login-password"', login_html)
+        self.assertNotIn('id="gpters-logout-button"', login_html)
+        self.assertIn("gptersLoginLink.hidden = authenticated", javascript)
+        self.assertIn("gptersSessionActions.hidden = !authenticated", javascript)
         self.assertIn('id="comment-destination"', javascript)
         self.assertIn("/source-comments`,", javascript)
 

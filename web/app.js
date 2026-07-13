@@ -38,13 +38,10 @@ const els = {
   closeMobileMenuButton: document.getElementById('close-mobile-menu'),
   sideNav: document.querySelector('.side-nav'),
   loadMoreButton: document.getElementById('load-more-button'),
-  gptersLoginForm: document.getElementById('gpters-login-form'),
-  gptersLoginEmail: document.getElementById('gpters-login-email'),
-  gptersLoginPassword: document.getElementById('gpters-login-password'),
+  gptersLoginLink: document.getElementById('gpters-login-link'),
+  gptersSessionActions: document.getElementById('gpters-session-actions'),
   gptersLogoutButton: document.getElementById('gpters-logout-button'),
-  gptersMemberBox: document.getElementById('gpters-member-box'),
   gptersMemberName: document.getElementById('gpters-member-name'),
-  gptersAuthStatus: document.getElementById('gpters-auth-status'),
 };
 
 let debounceTimer = null;
@@ -454,44 +451,15 @@ function renderDetail(item, richState = null) {
 
 function renderGptersAuth() {
   const authenticated = Boolean(state.gptersSession.authenticated);
-  if (els.gptersLoginForm) els.gptersLoginForm.hidden = authenticated;
-  if (els.gptersMemberBox) els.gptersMemberBox.hidden = !authenticated;
+  if (els.gptersLoginLink) els.gptersLoginLink.hidden = authenticated;
+  if (els.gptersSessionActions) els.gptersSessionActions.hidden = !authenticated;
   if (els.gptersMemberName) els.gptersMemberName.textContent = authenticated
-    ? `${state.gptersSession.member?.name || 'GPTers 사용자'}님 로그인됨`
+    ? `${state.gptersSession.member?.name || 'GPTers 사용자'}님`
     : '';
-  if (els.gptersAuthStatus) {
-    els.gptersAuthStatus.textContent = authenticated
-      ? '댓글 등록 위치에서 “GPTers 원본 댓글”을 선택할 수 있습니다.'
-      : '로그인하면 댓글을 GPTers 원문에 직접 등록할 수 있습니다.';
-  }
 }
 
 async function loadGptersSession() {
   state.gptersSession = await api('/api/gpters/session');
-}
-
-async function loginGpters(event) {
-  event.preventDefault();
-  const submitButton = els.gptersLoginForm?.querySelector('button[type="submit"]');
-  if (submitButton) submitButton.disabled = true;
-  els.gptersAuthStatus.textContent = 'GPTers에 로그인하는 중입니다...';
-  try {
-    state.gptersSession = await api('/api/gpters/login', {
-      method: 'POST',
-      body: JSON.stringify({
-        usernameOrEmail: els.gptersLoginEmail.value.trim(),
-        password: els.gptersLoginPassword.value,
-      }),
-    });
-    els.gptersLoginPassword.value = '';
-    renderGptersAuth();
-    const item = state.items.find((entry) => entry.id === state.selectedId);
-    if (state.inspectorOpen && item) await openInspector(item);
-  } catch (error) {
-    els.gptersAuthStatus.textContent = `로그인 실패: ${error.message}`;
-  } finally {
-    if (submitButton) submitButton.disabled = false;
-  }
 }
 
 async function logoutGpters() {
@@ -683,9 +651,8 @@ els.closeMobileMenuButton?.addEventListener('click', closeMobileMenu);
 els.loadMoreButton?.addEventListener('click', () => loadMore().catch((error) => { els.syncStatus.textContent = error.message; }));
 els.clearFiltersButton.addEventListener('click', clearFilters);
 els.syncButton.addEventListener('click', syncNow);
-els.gptersLoginForm?.addEventListener('submit', loginGpters);
 els.gptersLogoutButton?.addEventListener('click', () => logoutGpters().catch((error) => {
-  els.gptersAuthStatus.textContent = `로그아웃 실패: ${error.message}`;
+  els.syncStatus.textContent = `로그아웃 실패: ${error.message}`;
 }));
 if (els.inspectorModal) {
   els.inspectorModal.querySelectorAll('[data-close-modal]').forEach((node) => node.addEventListener('click', closeInspector));

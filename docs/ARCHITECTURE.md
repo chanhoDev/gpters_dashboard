@@ -30,6 +30,7 @@ flowchart LR
 - `app.py` exposes `/api/posts`, `/api/sync`, `/api/sync/runs`, and static assets.
 - `/api/posts` enriches posts with `category` and `one_line_summary` for the grouped list UI.
 - `/api/gpters/login`, `/api/gpters/session`, and `/api/gpters/logout` provide an in-memory GPTers login session without returning the member access token to browser JavaScript.
+- GPTers authentication is presented on the standalone `/login.html` page. The dashboard sidebar contains no login form; its top bar shows either a login link or, only for an authenticated session, the member name and logout button.
 - `/api/posts/{id}/source-comments` writes an authenticated reply to the original GPTers post; `/api/posts/{id}/comments` remains the dashboard-only comment path.
 - GPTers passwords are exchanged directly for a Bettermode member token and are never persisted. Session identifiers are random HttpOnly cookies and server-side tokens expire from memory after eight hours.
 - `__main__.py` provides the CLI entrypoint.

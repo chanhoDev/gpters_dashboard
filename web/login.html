@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GPTers 로그인 · GPTers Archive</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Serif:wght@600;700;800&family=Public+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="login-page">
+  <main class="login-shell">
+    <a class="login-back-link" href="/">← 사례글 아카이브로 돌아가기</a>
+    <section class="login-card" aria-labelledby="login-title">
+      <div class="login-brand-mark">G</div>
+      <p class="eyebrow">GPTers ACCOUNT</p>
+      <h1 id="login-title">GPTers 로그인</h1>
+      <p class="login-description">로그인하면 대시보드에서 작성한 댓글을 GPTers 원문 게시글에 직접 등록할 수 있습니다.</p>
+
+      <form id="gpters-login-form" class="login-form">
+        <label>이메일 또는 사용자명
+          <input id="gpters-login-email" type="text" autocomplete="username" required autofocus />
+        </label>
+        <label>비밀번호
+          <input id="gpters-login-password" type="password" autocomplete="current-password" required />
+        </label>
+        <button type="submit">로그인</button>
+      </form>
+      <p id="gpters-auth-status" class="login-status" role="status" aria-live="polite"></p>
+      <p class="login-privacy-note">비밀번호는 저장하지 않습니다. 로그인 토큰은 서버 메모리에 최대 8시간 동안만 유지됩니다.</p>
+    </section>
+  </main>
+  <script src="/login.js"></script>
+</body>
+</html>

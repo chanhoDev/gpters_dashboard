@@ -1,0 +1,49 @@
+const form = document.getElementById('gpters-login-form');
+const emailInput = document.getElementById('gpters-login-email');
+const passwordInput = document.getElementById('gpters-login-password');
+const status = document.getElementById('gpters-auth-status');
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    ...options,
+  });
+  const payload = await response.json();
+  if (!response.ok) throw new Error(payload.error || '요청에 실패했습니다.');
+  return payload;
+}
+
+async function redirectIfAuthenticated() {
+  try {
+    const session = await api('/api/gpters/session');
+    if (session.authenticated) window.location.replace('/');
+  } catch (_) {
+    status.textContent = '로그인 상태를 확인하지 못했습니다.';
+  }
+}
+
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const submitButton = form.querySelector('button[type="submit"]');
+  submitButton.disabled = true;
+  status.textContent = 'GPTers에 로그인하는 중입니다...';
+  try {
+    await api('/api/gpters/login', {
+      method: 'POST',
+      body: JSON.stringify({
+        usernameOrEmail: emailInput.value.trim(),
+        password: passwordInput.value,
+      }),
+    });
+    passwordInput.value = '';
+    status.textContent = '로그인되었습니다. 대시보드로 이동합니다.';
+    window.location.replace('/');
+  } catch (error) {
+    passwordInput.value = '';
+    status.textContent = `로그인 실패: ${error.message}`;
+    submitButton.disabled = false;
+    passwordInput.focus();
+  }
+});
+
+redirectIfAuthenticated();

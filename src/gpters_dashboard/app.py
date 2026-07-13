@@ -109,10 +109,15 @@ class DashboardHTTPRequestHandler(BaseHTTPRequestHandler):
                 return
             self._send_text('Missing web/index.html', status=500)
             return
-        if path in {'/app.js', '/styles.css'}:
+        if path in {'/app.js', '/login.js', '/styles.css'}:
             if self._serve_static(path.lstrip('/')):
                 return
             self._send_text(f'Missing web asset: {path}', status=404)
+            return
+        if path == '/login.html':
+            if self._serve_static('login.html'):
+                return
+            self._send_text('Missing web/login.html', status=500)
             return
         if path == '/api/health':
             self._send_json({'ok': True})

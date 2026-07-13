@@ -74,6 +74,16 @@ class AppGptersAuthTest(unittest.TestCase):
         connection.close()
         return response.status, headers, data
 
+    def test_server_serves_separate_login_page_and_script(self):
+        for path, marker in [('/login.html', 'gpters-login-form'), ('/login.js', '/api/gpters/login')]:
+            connection = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
+            connection.request('GET', path)
+            response = connection.getresponse()
+            body = response.read().decode()
+            connection.close()
+            self.assertEqual(response.status, 200)
+            self.assertIn(marker, body)
+
     def test_login_creates_http_only_dashboard_session_without_exposing_member_token(self):
         status, headers, data = self.request('POST', '/api/gpters/login', {
             'usernameOrEmail': 'rinam@example.com',
