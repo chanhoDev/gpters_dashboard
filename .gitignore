@@ -7,3 +7,6 @@ data/
 
 *.egg-info/
 .hermes/
+
+# GitHub App private keys must never be committed.
+*.pem
