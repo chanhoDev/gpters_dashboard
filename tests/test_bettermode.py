@@ -3,7 +3,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from gpters_dashboard.bettermode import crawl_ai_study_22_posts
+from gpters_dashboard.bettermode import (
+    crawl_ai_study_22_posts,
+    crawl_ai_study_posts,
+    extract_ai_study_tag_ids,
+)
 from gpters_dashboard.storage import CaseRepository
 
 
@@ -40,6 +44,39 @@ def page(nodes: list[dict], *, has_next: bool, cursor: str | None = None) -> dic
 
 
 class BetterModeIncrementalTest(unittest.TestCase):
+    def test_extracts_tag_ids_for_each_requested_cohort(self):
+        html = (
+            r'"title":"AI스터디 22기","tagIds":["tag-22-a","tag-22-b"]}'
+            r'...'
+            r'"title":"AI스터디 23기","tagIds":["tag-23-a","tag-23-b"]}'
+        )
+
+        self.assertEqual(extract_ai_study_tag_ids(html, '22기'), ['tag-22-a', 'tag-22-b'])
+        self.assertEqual(extract_ai_study_tag_ids(html, '23기'), ['tag-23-a', 'tag-23-b'])
+
+    def test_generic_crawler_stores_posts_under_requested_cohort(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = CaseRepository(Path(tmp) / 'cases.sqlite3')
+            post = node(1)
+            post['title'] = '23기 사례글 1'
+            post['tags'] = [{'title': '23기 테스트', 'slug': 'test', 'id': 'tag-23'}]
+            with (
+                patch('gpters_dashboard.bettermode.extract_ai_study_tag_ids', return_value=['tag-23']),
+                patch('gpters_dashboard.bettermode._graphql_request', return_value=page([post], has_next=False)),
+            ):
+                result = crawl_ai_study_posts(
+                    SOURCE_URL,
+                    SOURCE_HTML,
+                    repo,
+                    target_cohort='23기',
+                    incremental=False,
+                )
+
+            self.assertEqual(result.saved_count, 1)
+            self.assertEqual(repo.count_cases('22기'), 0)
+            self.assertEqual(repo.count_cases('23기'), 1)
+            self.assertEqual(repo.list_cases(cohort='23기')[0].title, '23기 사례글 1')
+
     def test_unchanged_incremental_sync_checks_each_tag_head_without_writes(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = CaseRepository(Path(tmp) / 'cases.sqlite3')
@@ -49,7 +86,7 @@ class BetterModeIncrementalTest(unittest.TestCase):
                 page([], has_next=False),
             ]
             with (
-                patch('gpters_dashboard.bettermode.extract_ai_study_22_tag_ids', return_value=TAG_IDS),
+                patch('gpters_dashboard.bettermode.extract_ai_study_tag_ids', return_value=TAG_IDS),
                 patch('gpters_dashboard.bettermode._graphql_request', side_effect=initial_pages),
             ):
                 initial = crawl_ai_study_22_posts(
@@ -66,7 +103,7 @@ class BetterModeIncrementalTest(unittest.TestCase):
                 page([], has_next=False),
             ]
             with (
-                patch('gpters_dashboard.bettermode.extract_ai_study_22_tag_ids', return_value=TAG_IDS),
+                patch('gpters_dashboard.bettermode.extract_ai_study_tag_ids', return_value=TAG_IDS),
                 patch('gpters_dashboard.bettermode._graphql_request', side_effect=incremental_pages) as request,
             ):
                 result = crawl_ai_study_22_posts(
@@ -93,7 +130,7 @@ class BetterModeIncrementalTest(unittest.TestCase):
                 page([], has_next=False),
             ]
             with (
-                patch('gpters_dashboard.bettermode.extract_ai_study_22_tag_ids', return_value=TAG_IDS),
+                patch('gpters_dashboard.bettermode.extract_ai_study_tag_ids', return_value=TAG_IDS),
                 patch('gpters_dashboard.bettermode._graphql_request', side_effect=initial_pages),
             ):
                 crawl_ai_study_22_posts(SOURCE_URL, SOURCE_HTML, repo, incremental=False, max_pages=5)
@@ -104,7 +141,7 @@ class BetterModeIncrementalTest(unittest.TestCase):
                 page([], has_next=False),
             ]
             with (
-                patch('gpters_dashboard.bettermode.extract_ai_study_22_tag_ids', return_value=TAG_IDS),
+                patch('gpters_dashboard.bettermode.extract_ai_study_tag_ids', return_value=TAG_IDS),
                 patch('gpters_dashboard.bettermode._graphql_request', side_effect=incremental_pages) as request,
             ):
                 result = crawl_ai_study_22_posts(
@@ -125,14 +162,14 @@ class BetterModeIncrementalTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             repo = CaseRepository(Path(tmp) / 'cases.sqlite3')
             with (
-                patch('gpters_dashboard.bettermode.extract_ai_study_22_tag_ids', return_value=TAG_IDS),
+                patch('gpters_dashboard.bettermode.extract_ai_study_tag_ids', return_value=TAG_IDS),
                 patch('gpters_dashboard.bettermode._graphql_request', side_effect=[page([node(99)], has_next=False), page([], has_next=False)]),
             ):
                 crawl_ai_study_22_posts(SOURCE_URL, SOURCE_HTML, repo, incremental=False, max_pages=5)
             self.assertEqual(repo.count_cases('22기'), 1)
 
             with (
-                patch('gpters_dashboard.bettermode.extract_ai_study_22_tag_ids', return_value=TAG_IDS),
+                patch('gpters_dashboard.bettermode.extract_ai_study_tag_ids', return_value=TAG_IDS),
                 patch('gpters_dashboard.bettermode._graphql_request', side_effect=[page([node(1)], has_next=False), page([], has_next=False)]),
             ):
                 result = crawl_ai_study_22_posts(SOURCE_URL, SOURCE_HTML, repo, incremental=False, max_pages=5)

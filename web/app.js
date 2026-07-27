@@ -29,6 +29,7 @@ const els = {
   syncStatus: document.getElementById('sync-status'),
   sourceUrl: document.getElementById('source-url'),
   targetCohort: document.getElementById('target-cohort'),
+  cohortHeading: document.getElementById('cohort-heading'),
   inspectorModal: document.getElementById('inspector-modal'),
   closeInspectorButton: document.getElementById('close-inspector'),
   topRefreshButton: document.getElementById('top-refresh-button'),
@@ -180,6 +181,7 @@ function groupedItems() {
 
 function renderSummary() {
   const cohort = els.targetCohort.value.trim() || '22기';
+  if (els.cohortHeading) els.cohortHeading.textContent = `CASE ARCHIVE · ${cohort}`;
   const categories = Object.keys(state.categoryCounts || {}).length;
   const allTotal = facetTotal();
   const cards = [

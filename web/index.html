@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>GPTers 22기 사례글 아카이브</title>
+  <title>GPTers 기수별 사례글 아카이브</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Serif:wght@500;600;700;800&family=Public+Sans:wght@500;600;700&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
@@ -16,7 +16,7 @@
         <div class="brand-mark">G</div>
         <div>
           <h1>GPTers Archive</h1>
-          <p>22기 사례글 큐레이션</p>
+          <p>기수별 사례글 큐레이션</p>
         </div>
         <button id="close-mobile-menu" class="side-nav-close" type="button" aria-label="사이드바 메뉴 닫기">
           <span class="material-symbols-outlined">close</span>
@@ -71,7 +71,7 @@
           </summary>
           <div class="utility-content sync-panel">
             <label>Source URL<input id="source-url" type="url" value="https://www.gpters.org/ai-study-post" /></label>
-            <label>기수<input id="target-cohort" type="text" value="22기" /></label>
+            <label>기수<select id="target-cohort"><option value="22기">22기</option><option value="23기">23기</option></select></label>
             <button id="sync-button" type="button">지금 동기화</button>
             <p id="sync-status" class="status" role="status" aria-live="polite">대기 중</p>
           </div>
@@ -103,7 +103,7 @@
       <section class="content-wrap">
         <div class="page-heading">
           <div>
-            <p class="eyebrow">CASE ARCHIVE · 22기</p>
+            <p id="cohort-heading" class="eyebrow">CASE ARCHIVE · 22기</p>
             <h2>사례글 아카이브</h2>
             <p>제목을 클릭하면 요약이 아닌 수집된 원문을 읽을 수 있습니다.</p>
           </div>
