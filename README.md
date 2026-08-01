@@ -1,11 +1,11 @@
-# gpters 22기 사례글 대시보드
+# GPTers 기수별 사례글 대시보드
 
-gpters 사이트의 22기 사례글을 수집해서 한 화면에서 검색/필터/조회할 수 있는 **별도 Git 저장소**입니다.
+GPTers 사이트의 22기·23기 사례글을 수집해서 기수별로 검색/필터/조회할 수 있는 **별도 Git 저장소**입니다.
 
 ## What this repo is
 - crawler: gpters 목록/상세 페이지를 읽어 SQLite에 저장
 - dashboard: 브라우저에서 목록, 상세, 최근 동기화 기록을 확인
-- list view: 22기 사례글을 카테고리별로 묶고 한줄 요약으로 보여줌
+- list view: 선택한 기수의 사례글을 카테고리별로 묶고 한줄 요약으로 보여줌
 - evals: fixture 기반 스모크 체크와 반복 가능한 검증
 - source tuning: `discover-source` 로 후보 URL을 빠르게 찾음
 - incremental sync: 최신 페이지부터 확인하고 변경이 없는 페이지에서 즉시 중단
@@ -25,7 +25,8 @@ gpters 사이트의 22기 사례글을 수집해서 한 화면에서 검색/필�
 python3 scripts/check_context_paths.py
 python3 -m unittest discover -s tests -p 'test_*.py'
 ./.venv/bin/python -m gpters_dashboard discover-source --base-url https://example.com --cohort 22기
-./.venv/bin/python -m gpters_dashboard sync --db data/gpters.sqlite3 --source-url https://example.com/gpters/22 --cohort 22기
+./.venv/bin/python -m gpters_dashboard sync --db data/gpters.sqlite3 --source-url https://www.gpters.org/ai-study-post --cohort 22기
+./.venv/bin/python -m gpters_dashboard sync --db data/gpters.sqlite3 --source-url https://www.gpters.org/ai-study-post --cohort 23기
 ./.venv/bin/python -m gpters_dashboard serve --db data/gpters.sqlite3
 ```
 

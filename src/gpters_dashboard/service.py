@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urljoin, urlparse
 
-from .bettermode import crawl_ai_study_22_posts
+from .bettermode import crawl_ai_study_posts
 from .fetcher import Fetcher, HttpFetcher
 from .models import CasePost, SyncResult, SyncRun
 from .parser import extract_posts_from_list_page, parse_detail_page
@@ -168,7 +168,7 @@ class SyncManager:
     ) -> SyncResult:
         if "gpters.org/ai-study-post" in source_url:
             html = HttpFetcher(user_agent=self.user_agent, timeout=self.timeout).fetch(source_url)
-            return crawl_ai_study_22_posts(
+            return crawl_ai_study_posts(
                 source_url,
                 html,
                 self.repository,

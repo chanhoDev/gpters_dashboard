@@ -15,6 +15,13 @@ class MobileSidebarTest(unittest.TestCase):
         self.assertIn("closeMobileMenuButton: document.getElementById('close-mobile-menu')", javascript)
         self.assertIn("els.closeMobileMenuButton?.addEventListener('click', closeMobileMenu)", javascript)
 
+    def test_dashboard_offers_explicit_22_and_23_cohort_selection(self):
+        html = (ROOT / 'web' / 'index.html').read_text(encoding='utf-8')
+
+        self.assertIn('<select id="target-cohort">', html)
+        self.assertIn('<option value="22기">22기</option>', html)
+        self.assertIn('<option value="23기">23기</option>', html)
+
 
     def test_dashboard_has_no_login_or_source_comment_controls(self):
         dashboard_html = (ROOT / 'web' / 'index.html').read_text(encoding='utf-8')

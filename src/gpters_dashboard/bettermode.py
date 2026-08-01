@@ -37,6 +37,34 @@ AI_STUDY_22_TAG_IDS = [
     "kE7O6NsAQ1VzSH2wP5bmu",
     "b2d1EOoIlIFpGOFX6mluP",
 ]
+AI_STUDY_23_TAG_IDS = [
+    "Lde0K2Gu0iWk8xHkhrGse",
+    "7Rq7DIz99iPNsHRp0cDTl",
+    "SsKEUobeAOIoLcGewUNC9",
+    "1tnPZJPiyao7W52ilVkf6",
+    "J7vMx6yFYvxVNfFSbGqA8",
+    "NY8HixArNqOWUMU5Ya4xB",
+    "1MvhgnJHJ4QUwphYrw6LJ",
+    "NNmBLT3no86gzhZjhuiod",
+    "4drbf0zwp89dc1UzeAv9f",
+    "Hg8A6ZMiGpydPCejo5xhf",
+    "ZPoV6UFloDUffQP6DbxII",
+    "0ylOR62MyXr6igm7JDlWf",
+    "B2zTxj6pUmPu3aX4zJ3qR",
+    "BzMfJlnmQgnP2tC9pmDuO",
+    "3Wm74NbGVeG9EaWtjoGmH",
+    "zMjnBZpWNgCNPxjpVbB1x",
+    "oOLIESKXI5CC5M5jx8STE",
+    "7Hst1jhYbv5MIO2CrAYCM",
+    "tJDGonXnIWvJltg8bUEfU",
+    "R9z17JRokksvGljB2rvAC",
+    "tdvrSH4Yd7boJLEX1RZiZ",
+    "eA9dCdzTP1NKZH49QoFRH",
+]
+AI_STUDY_TAG_IDS_BY_COHORT = {
+    "22기": AI_STUDY_22_TAG_IDS,
+    "23기": AI_STUDY_23_TAG_IDS,
+}
 
 
 def _now_iso() -> str:
@@ -58,16 +86,27 @@ def extract_access_token(html: str) -> str:
     return match.group(1)
 
 
-def extract_ai_study_22_tag_ids(html: str) -> list[str]:
-    anchor = html.find("AI스터디 22기")
+def extract_ai_study_tag_ids(html: str, cohort: str) -> list[str]:
+    anchor = html.find(f"AI스터디 {cohort}")
     if anchor != -1:
         window = html[anchor: anchor + 8000]
-        match = re.search(r'tagIds\\":\\\[(.*?)\\\]', window)
-        if match:
-            ids = re.findall(r'\\"([A-Za-z0-9_-]+)\\"', match.group(1))
-            if ids:
-                return ids
-    return list(AI_STUDY_22_TAG_IDS)
+        for pattern, id_pattern in (
+            (r'tagIds\\":\\\[(.*?)\\\]', r'\\"([A-Za-z0-9_-]+)\\"'),
+            (r'tagIds":\[(.*?)\]', r'"([A-Za-z0-9_-]+)"'),
+        ):
+            match = re.search(pattern, window)
+            if match:
+                ids = re.findall(id_pattern, match.group(1))
+                if ids:
+                    return ids
+    fallback = AI_STUDY_TAG_IDS_BY_COHORT.get(cohort)
+    if fallback is None:
+        raise ValueError(f"unsupported AI study cohort: {cohort}")
+    return list(fallback)
+
+
+def extract_ai_study_22_tag_ids(html: str) -> list[str]:
+    return extract_ai_study_tag_ids(html, "22기")
 
 
 def _graphql_request(access_token: str, query: str, variables: dict[str, Any]) -> dict[str, Any]:
@@ -116,7 +155,7 @@ query GetPosts($after:String, $filterBy:[PostListFilterByInput!], $limit:Int!, $
 """.strip()
 
 
-def crawl_ai_study_22_posts(
+def crawl_ai_study_posts(
     source_url: str,
     html: str,
     repository: CaseRepository,
@@ -126,7 +165,7 @@ def crawl_ai_study_22_posts(
     max_pages: int = 5,
 ) -> SyncResult:
     access_token = extract_access_token(html)
-    tag_ids = extract_ai_study_22_tag_ids(html)
+    tag_ids = extract_ai_study_tag_ids(html, target_cohort)
     discovered_count = 0
     saved_count = 0
     updated_count = 0
@@ -298,4 +337,24 @@ def crawl_ai_study_22_posts(
         run=run,
         details=details,
         removed_count=removed_count,
+    )
+
+
+def crawl_ai_study_22_posts(
+    source_url: str,
+    html: str,
+    repository: CaseRepository,
+    target_cohort: str = "22기",
+    *,
+    incremental: bool = True,
+    max_pages: int = 5,
+) -> SyncResult:
+    """Backward-compatible wrapper for callers using the original function name."""
+    return crawl_ai_study_posts(
+        source_url,
+        html,
+        repository,
+        target_cohort=target_cohort,
+        incremental=incremental,
+        max_pages=max_pages,
     )
